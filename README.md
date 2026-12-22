@@ -51,10 +51,11 @@ bun run verify   # check + lint + test
 - [Spécification fonctionnelle et technique (v1.1)](docs/SPEC.md)
 - [Rapport Sprint 1 — Socle domaine pur & SQLite](docs/sprints/sprint-1.md)
 - [Rapport Sprint 1b & Sprint 2 — Expo/SQLite, stockage natif & pipeline média](docs/sprints/sprint-2.md)
+- [Rapport Sprint 3 — UI Journal & Versions](docs/sprints/sprint-3.md)
 
 ## Feuille de route
 
 - [x] **Sprint 1** — Socle Bun + TS strict, domaine pur, parser/versioning, états jour, `SyncEngine`, migrations SQLite v1, tests.
 - [x] **Sprint 1b & Sprint 2** — Profil vidéo paramétrable, migration SQLite v2 (`journal_settings`), driver `expo-sqlite`, ponts natifs SAF/bookmark, pipeline média natif AVFoundation/Media3, use cases création & compilation, tests.
-- [ ] **Sprint 3** — UI Journal & Versions (application Expo : calendrier, badges 6 états, modale de sélection de clip actif, réglages orientation).
+- [x] **Sprint 3** — UI Journal & Versions (ViewModels purs, `JournalController`, écrans React Native, confirmation suppression, pré-flight compilation, réglages orientation).
 - [ ] **Sprint 4** — OAuth PKCE Keychain/Keystore, adapters API `kdrive` et `gdrive` réels, worker de queue, téléchargement à la demande, export compilation.

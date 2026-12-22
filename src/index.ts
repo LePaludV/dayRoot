@@ -18,3 +18,9 @@ export * from './infra/storage/storageAdapter.ts';
 export * from './infra/storage/nativeBridge.ts';
 export * from './infra/media/nativeMediaBridge.ts';
 export * from './infra/cloud/contracts.ts';
+
+export * from './presentation/calendarViewModel.ts';
+export * from './presentation/dayDetailViewModel.ts';
+export * from './presentation/settingsViewModel.ts';
+export * from './presentation/compilationViewModel.ts';
+export * from './presentation/journalController.ts';

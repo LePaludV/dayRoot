@@ -1,0 +1,12 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["DayRootStorageModule", "DayRootMediaModule"]
+  },
+  "android": {
+    "modules": [
+      "com.souverain.dayroot.DayRootStorageModule",
+      "com.souverain.dayroot.DayRootMediaModule"
+    ]
+  }
+}

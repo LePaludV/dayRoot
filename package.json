@@ -1,0 +1,21 @@
+{
+  "name": "day-root",
+  "version": "0.1.0",
+  "private": true,
+  "description": "1SE Souverain — Journal vidéo quotidien local-first (1 seconde/jour)",
+  "type": "module",
+  "scripts": {
+    "check": "bun check",
+    "lint": "bun lint --no-script src",
+    "fmt": "bun fmt src app.config.ts",
+    "test": "bun test",
+    "test:watch": "bun test --watch",
+    "verify": "bun check && bun lint src && bun test"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0"
+  }
+}

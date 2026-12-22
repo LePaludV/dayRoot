@@ -1,0 +1,62 @@
+/**
+ * Squelette de configuration Expo custom dev build pour « 1SE Souverain ».
+ *
+ * Décisions validées (v1.1) :
+ * - Base locale : `expo-sqlite` (via `ExpoSqlDriver`).
+ * - Média natif : module local `./modules/day-root-native` (**AVFoundation** iOS / **Media3** Android).
+ * - Stockage local : Android SAF / iOS Security-Scoped Bookmark dans `./modules/day-root-native`.
+ * - Orientation : paramétrable par l'utilisateur (`journal_settings` en SQLite).
+ * - Scope Google Drive : `https://www.googleapis.com/auth/drive.file`.
+ */
+export interface AppConfigManifest {
+  readonly name: string;
+  readonly slug: string;
+  readonly version: string;
+  readonly scheme: string;
+  readonly orientation: 'portrait';
+  readonly plugins: readonly string[];
+  readonly ios: {
+    readonly bundleIdentifier: string;
+    readonly supportsTablet: boolean;
+    readonly infoPlist: Readonly<Record<string, string | boolean>>;
+  };
+  readonly android: {
+    readonly package: string;
+    readonly permissions: readonly string[];
+  };
+}
+
+const config: AppConfigManifest = {
+  name: '1SE Souverain',
+  slug: 'day-root',
+  version: '0.1.0',
+  scheme: 'dayroot',
+  orientation: 'portrait',
+  plugins: ['expo-sqlite'],
+  ios: {
+    bundleIdentifier: 'com.souverain.dayroot',
+    supportsTablet: false,
+    infoPlist: {
+      NSCameraUsageDescription:
+        'Capture une seconde vidéo ou une photo pour ton journal quotidien.',
+      NSMicrophoneUsageDescription:
+        "Enregistre l'audio ambiant de tes clips quotidiens d'une seconde.",
+      NSPhotoLibraryUsageDescription:
+        'Permet d’importer des photos ou vidéos existantes dans ton journal.',
+      NSPhotoLibraryAddUsageDescription:
+        'Permet d’exporter la compilation vidéo finale dans ta galerie.',
+      LSSupportsOpeningDocumentsInPlace: false,
+      UIFileSharingEnabled: false,
+    },
+  },
+  android: {
+    package: 'com.souverain.dayroot',
+    permissions: [
+      'android.permission.CAMERA',
+      'android.permission.RECORD_AUDIO',
+      'android.permission.INTERNET',
+    ],
+  },
+};
+
+export default config;

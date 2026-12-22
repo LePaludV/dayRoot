@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.bun/
+
+# Builds & native artifacts
+dist/
+build/
+.expo/
+ios/
+android/
+*.ipa
+*.apk
+*.aab
+
+# Local media / secrets / databases
+*.mp4
+*.mov
+*.jpg
+*.jpeg
+*.png
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+
+# OS & editor
+.DS_Store
+*.log
+.vscode/
+.idea/

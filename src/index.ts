@@ -12,6 +12,7 @@ export * from './domain/syncEngine.ts';
 export * from './domain/syncWorker.ts';
 
 export * from './infra/auth/pkce.ts';
+export * from './infra/auth/oauthClient.ts';
 export * from './infra/auth/secureTokenStore.ts';
 export * from './infra/db/sqlDriver.ts';
 export * from './infra/db/expoSqlDriver.ts';
@@ -22,8 +23,11 @@ export * from './infra/storage/nativeBridge.ts';
 export * from './infra/media/nativeMediaBridge.ts';
 export * from './infra/cloud/contracts.ts';
 export * from './infra/cloud/httpClient.ts';
+export * from './infra/cloud/expoFileTransfer.ts';
 export * from './infra/cloud/kdriveAdapter.ts';
 export * from './infra/cloud/googleDriveAdapter.ts';
+
+export * from './app/bootstrap.ts';
 
 export * from './presentation/calendarViewModel.ts';
 export * from './presentation/dayDetailViewModel.ts';

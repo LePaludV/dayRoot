@@ -53,6 +53,7 @@ bun run verify   # check + lint + test
 - [Rapport Sprint 1b & Sprint 2 — Expo/SQLite, stockage natif & pipeline média](docs/sprints/sprint-2.md)
 - [Rapport Sprint 3 — UI Journal & Versions](docs/sprints/sprint-3.md)
 - [Rapport Sprint 4 — Sync API, OAuth PKCE & worker](docs/sprints/sprint-4.md)
+- [Rapport Sprint 5 — Câblage Expo & modules natifs iOS/Android](docs/sprints/sprint-5.md)
 
 ## Feuille de route
 
@@ -60,3 +61,4 @@ bun run verify   # check + lint + test
 - [x] **Sprint 1b & Sprint 2** — Profil vidéo paramétrable, migration SQLite v2 (`journal_settings`), driver `expo-sqlite`, ponts natifs SAF/bookmark, pipeline média natif AVFoundation/Media3, use cases création & compilation, tests.
 - [x] **Sprint 3** — UI Journal & Versions (ViewModels purs, `JournalController`, écrans React Native, confirmation suppression, pré-flight compilation, réglages orientation).
 - [x] **Sprint 4** — OAuth PKCE Keychain/Keystore, client HTTP résilient, adapters API `kdrive` et `gdrive` (`drive.file`), worker `SyncWorker` *single-flight*, tests d'intégration bout-en-bout.
+- [x] **Sprint 5** — Câblage Expo (`App.tsx`, `bootstrap.ts`, `OnboardingScreen`, OAuth token exchange/refresh, `ExpoFileTransferAdapter`) et modules natifs Swift (AVFoundation + Bookmark) / Kotlin (Media3 + SAF + Gradle).

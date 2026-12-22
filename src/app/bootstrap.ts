@@ -1,0 +1,205 @@
+import type { CloudProviderId } from '../domain/models.ts';
+import type {
+  Clock,
+  CloudStorageAdapter,
+  IdGenerator,
+  MediaPipeline,
+  RandomSource,
+  StorageAdapter,
+  TokenStore,
+} from '../domain/ports.ts';
+import { SyncEngine, type SyncEvent } from '../domain/syncEngine.ts';
+import { SyncWorker } from '../domain/syncWorker.ts';
+import {
+  createGoogleDriveOAuthConfig,
+  createKDriveOAuthConfig,
+  OAuthTokenClient,
+} from '../infra/auth/oauthClient.ts';
+import { KeychainTokenStore, type SecureKeyValueStoreLike } from '../infra/auth/secureTokenStore.ts';
+import { GoogleDriveAdapter } from '../infra/cloud/googleDriveAdapter.ts';
+import { BearerAuthHttpClient, type FileTransferPort, type HttpFetchLike } from '../infra/cloud/httpClient.ts';
+import { KDriveAdapter, type KDriveApiConfig } from '../infra/cloud/kdriveAdapter.ts';
+import { ExpoSqlDriver, type ExpoSqliteLikeDatabase } from '../infra/db/expoSqlDriver.ts';
+import { runMigrations } from '../infra/db/migrations.ts';
+import { SqliteIndexRepo } from '../infra/db/sqliteIndexRepo.ts';
+import {
+  NativeMediaPipeline,
+  type DayRootMediaNativeModule,
+} from '../infra/media/nativeMediaBridge.ts';
+import {
+  NativeScopedStorageAdapter,
+  type DayRootStorageNativeModule,
+} from '../infra/storage/nativeBridge.ts';
+import { JournalController } from '../presentation/journalController.ts';
+
+export interface AppRuntimeConfig {
+  readonly rootFolderName: string;
+  readonly rootRef: string;
+  readonly platform: 'ios' | 'android';
+  readonly kdriveClientId: string;
+  readonly kdriveApi: KDriveApiConfig;
+  readonly gdriveClientId: string;
+  readonly oauthRedirectUri?: string | undefined;
+  readonly onSyncEvent?: ((event: SyncEvent) => void) | undefined;
+}
+
+export interface AppPlatformAdapters {
+  readonly database: ExpoSqliteLikeDatabase;
+  readonly secureStore: SecureKeyValueStoreLike;
+  readonly storageModule: DayRootStorageNativeModule;
+  readonly mediaModule: DayRootMediaNativeModule;
+  readonly fileTransfer: FileTransferPort;
+  readonly fetchImpl: HttpFetchLike;
+  readonly clock?: Clock | undefined;
+  readonly idGenerator?: IdGenerator | undefined;
+  readonly random?: RandomSource | undefined;
+}
+
+export interface BootstrappedApp {
+  readonly repo: SqliteIndexRepo;
+  readonly tokenStore: TokenStore;
+  readonly storage: StorageAdapter;
+  readonly media: MediaPipeline;
+  readonly syncEngine: SyncEngine;
+  readonly syncWorker: SyncWorker;
+  readonly controller: JournalController;
+  readonly oauthClients: Readonly<Record<CloudProviderId, OAuthTokenClient>>;
+}
+
+function defaultIdGenerator(): IdGenerator {
+  return {
+    nextId(): string {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+      return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    },
+  };
+}
+
+/**
+ * Assemble l'ensemble de l'application mobile (couche Domain + Infra + Controller)
+ * à partir des adaptateurs natifs Expo injectés.
+ */
+export async function bootstrapApp(
+  config: AppRuntimeConfig,
+  adapters: AppPlatformAdapters,
+): Promise<BootstrappedApp> {
+  const clock: Clock = adapters.clock ?? { now: () => Date.now() };
+  const idGenerator: IdGenerator = adapters.idGenerator ?? defaultIdGenerator();
+  const random: RandomSource = adapters.random ?? { unit: () => Math.random() };
+
+  const driver = new ExpoSqlDriver(adapters.database);
+  await runMigrations(driver);
+  const repo = new SqliteIndexRepo(driver);
+
+  // Garantit l'existence des lignes cloud_providers par défaut sans jamais y stocker de secret.
+  if ((await repo.getProvider('kdrive')) === null) {
+    await repo.upsertProvider({
+      id: 'kdrive',
+      priority: 1,
+      enabled: true,
+      rootFolderId: null,
+      rootFolderPath: `/${config.rootFolderName}`,
+      accountEmail: null,
+      connectedAt: null,
+      lastSyncAt: null,
+      status: 'disconnected',
+    });
+  }
+  if ((await repo.getProvider('gdrive')) === null) {
+    await repo.upsertProvider({
+      id: 'gdrive',
+      priority: 2,
+      enabled: true,
+      rootFolderId: null,
+      rootFolderPath: `/${config.rootFolderName}`,
+      accountEmail: null,
+      connectedAt: null,
+      lastSyncAt: null,
+      status: 'disconnected',
+    });
+  }
+
+  const tokenStore = new KeychainTokenStore(adapters.secureStore);
+  const storage = new NativeScopedStorageAdapter(
+    config.platform === 'ios' ? 'ios-bookmark' : 'android-saf',
+    config.rootRef,
+    adapters.storageModule,
+  );
+  const media = new NativeMediaPipeline(adapters.mediaModule);
+
+  const redirectUri = config.oauthRedirectUri ?? 'dayroot://oauth';
+  const kdriveOAuth = new OAuthTokenClient(
+    createKDriveOAuthConfig(config.kdriveClientId, redirectUri),
+    tokenStore,
+    adapters.fetchImpl,
+    () => clock.now(),
+  );
+  const gdriveOAuth = new OAuthTokenClient(
+    createGoogleDriveOAuthConfig(config.gdriveClientId, redirectUri),
+    tokenStore,
+    adapters.fetchImpl,
+    () => clock.now(),
+  );
+
+  const kdriveHttp = new BearerAuthHttpClient({
+    providerId: 'kdrive',
+    tokenStore,
+    fetchImpl: adapters.fetchImpl,
+    refreshTokens: (_providerId, tokens) => kdriveOAuth.refreshTokens(tokens),
+  });
+  const gdriveHttp = new BearerAuthHttpClient({
+    providerId: 'gdrive',
+    tokenStore,
+    fetchImpl: adapters.fetchImpl,
+    refreshTokens: (_providerId, tokens) => gdriveOAuth.refreshTokens(tokens),
+  });
+
+  const providers: Record<CloudProviderId, CloudStorageAdapter> = {
+    kdrive: new KDriveAdapter(kdriveHttp, adapters.fileTransfer, config.kdriveApi),
+    gdrive: new GoogleDriveAdapter(gdriveHttp, adapters.fileTransfer),
+  };
+
+  const syncEngine = new SyncEngine({
+    repo,
+    storage,
+    providers,
+    clock,
+    idGenerator,
+    random,
+    config: {
+      rootFolderName: config.rootFolderName,
+      onEvent: config.onSyncEvent,
+    },
+  });
+
+  const syncWorker = new SyncWorker({
+    engine: syncEngine,
+    repo,
+    clock,
+    idGenerator,
+  });
+
+  const controller = new JournalController({
+    repo,
+    storage,
+    media,
+    clock,
+    idGenerator,
+  });
+
+  return {
+    repo,
+    tokenStore,
+    storage,
+    media,
+    syncEngine,
+    syncWorker,
+    controller,
+    oauthClients: {
+      kdrive: kdriveOAuth,
+      gdrive: gdriveOAuth,
+    },
+  };
+}

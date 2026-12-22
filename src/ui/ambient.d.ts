@@ -119,4 +119,69 @@ declare module 'react-native' {
   export function Pressable(props: PressableProps): ReactElement;
   export function ScrollView(props: ScrollViewProps): ReactElement;
   export function Modal(props: ModalProps): ReactElement;
+
+  export const Platform: {
+    readonly OS: 'ios' | 'android' | 'web';
+  };
+
+  export const AppState: {
+    addEventListener(
+      type: 'change',
+      listener: (nextState: 'active' | 'background' | 'inactive') => void,
+    ): { remove(): void };
+  };
+}
+
+declare module 'expo' {
+  export function registerRootComponent(component: () => unknown): void;
+}
+
+declare module 'expo-sqlite' {
+  import type { ExpoSqliteLikeDatabase } from './src/infra/db/expoSqlDriver.ts';
+  export function openDatabaseAsync(name: string): Promise<ExpoSqliteLikeDatabase>;
+}
+
+declare module 'expo-secure-store' {
+  import type { SecureKeyValueStoreLike } from './src/infra/auth/secureTokenStore.ts';
+  export const getItemAsync: SecureKeyValueStoreLike['getItemAsync'];
+  export const setItemAsync: SecureKeyValueStoreLike['setItemAsync'];
+  export const deleteItemAsync: SecureKeyValueStoreLike['deleteItemAsync'];
+}
+
+declare module 'expo-file-system' {
+  export function readAsStringAsync(
+    fileUri: string,
+    options: { readonly encoding: 'base64' },
+  ): Promise<string>;
+  export function writeAsStringAsync(
+    fileUri: string,
+    contents: string,
+    options: { readonly encoding: 'base64' },
+  ): Promise<void>;
+}
+
+declare module 'expo-image-picker' {
+  export interface ImagePickerAsset {
+    readonly uri: string;
+  }
+  export interface ImagePickerResult {
+    readonly canceled: boolean;
+    readonly assets: readonly ImagePickerAsset[] | null;
+  }
+  export function launchImageLibraryAsync(options: {
+    readonly mediaTypes: 'images' | 'videos';
+    readonly quality: number;
+  }): Promise<ImagePickerResult>;
+}
+
+declare module 'expo-sharing' {
+  export function isAvailableAsync(): Promise<boolean>;
+  export function shareAsync(
+    url: string,
+    options?: { readonly mimeType?: string; readonly dialogTitle?: string },
+  ): Promise<void>;
+}
+
+declare module 'expo-modules-core' {
+  export function requireNativeModule<T>(moduleName: string): T;
 }

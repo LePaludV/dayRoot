@@ -20,8 +20,8 @@ function createExpoSqliteMock(): { db: ExpoSqliteLikeDatabase; close: () => void
       source: string,
       params: readonly SqlParam[],
     ) => [...(await backing.all<T>(source, params))],
-    withExclusiveTransactionAsync: async (task: () => Promise<void>) => {
-      await backing.withTransaction(task);
+    withExclusiveTransactionAsync: async (task) => {
+      await backing.withTransaction(() => task(db));
     },
   };
   return { db, close: () => backing.close() };
@@ -55,4 +55,40 @@ describe('ExpoSqlDriver', () => {
       mock.close();
     }
   });
+});
+
+it('utilise la connexion exclusive pour les migrations et annule une opération en échec', async () => {
+  const mock = createExpoSqliteMock();
+  try {
+    const refuse = async (): Promise<never> => {
+      throw new Error('Connexion principale utilisée');
+    };
+    const driver = new ExpoSqlDriver({
+      ...mock.db,
+      runAsync: refuse,
+      execAsync: async (sql) => {
+        if (sql.includes('CREATE TABLE IF NOT EXISTS days')) return refuse();
+        return mock.db.execAsync(sql);
+      },
+    });
+    await runMigrations(driver);
+    const repo = new SqliteIndexRepo(driver);
+    const day = {
+      dateIso: assertDateIso('2026-12-22'),
+      selectedClipId: null,
+      needsSelection: false,
+      selectionConfirmedAt: null,
+      updatedAt: 1000,
+    };
+    await repo.applyReconciliation([day], []);
+    await expect(
+      driver.withTransaction(async (tx) => {
+        await tx.run('DELETE FROM days');
+        throw new Error('Interruption');
+      }),
+    ).rejects.toThrow('Interruption');
+    expect(await repo.getDay(day.dateIso)).toEqual(day);
+  } finally {
+    mock.close();
+  }
 });

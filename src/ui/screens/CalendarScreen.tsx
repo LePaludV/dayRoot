@@ -57,8 +57,8 @@ export function CalendarScreen(props: CalendarScreenProps) {
       </View>
 
       <View style={styles.weekdaysRow}>
-        {model.weekdayLabels.map((label, index) => (
-          <View key={`${label}-${index}`} style={styles.weekdayCell}>
+        {model.weekdayLabels.map((label) => (
+          <View key={label} style={styles.weekdayCell}>
             <Text style={styles.weekdayText}>{label}</Text>
           </View>
         ))}

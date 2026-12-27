@@ -17,5 +17,5 @@ export interface SqlDriver {
     sql: string,
     params?: readonly SqlParam[],
   ): Promise<readonly T[]>;
-  withTransaction<T>(fn: () => Promise<T>): Promise<T>;
+  withTransaction<T>(fn: (transaction: SqlDriver) => Promise<T>): Promise<T>;
 }

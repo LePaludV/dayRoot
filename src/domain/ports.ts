@@ -54,7 +54,7 @@ export interface StorageAdapter {
   readonly kind: 'android-saf' | 'ios-bookmark' | 'in-memory';
   hasPersistentRootAccess(): Promise<boolean>;
   getStagingDir(): Promise<string>;
-  listClipFiles(): Promise<readonly LocalClipFileEntry[]>;
+  listClipFiles(includeChecksums?: boolean): Promise<readonly LocalClipFileEntry[]>;
   existsInRoot(filename: string): Promise<boolean>;
   probeFile(fileUri: string): Promise<ClipMediaMetadata>;
   /**

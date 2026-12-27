@@ -1,0 +1,18 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.souverain.dayroot'
+version = '0.1.0'
+
+android {
+  namespace 'com.souverain.dayroot.nativebridge'
+}
+
+dependencies {
+  def media3Version = "1.5.1"
+  implementation "androidx.media3:media3-transformer:${media3Version}"
+  implementation "androidx.media3:media3-effect:${media3Version}"
+  implementation "androidx.media3:media3-common:${media3Version}"
+}

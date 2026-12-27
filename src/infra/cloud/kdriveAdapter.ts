@@ -30,14 +30,10 @@ interface KDriveFileDto {
 }
 
 function extractDataList(payload: unknown): KDriveFileDto[] {
-  if (typeof payload !== 'object' || payload === null) {
-    return [];
+  if (typeof payload === 'object' && payload !== null && 'data' in payload && Array.isArray(payload.data)) {
+    return payload.data as KDriveFileDto[];
   }
-  const data = (payload as { data?: unknown }).data;
-  if (Array.isArray(data)) {
-    return data as KDriveFileDto[];
-  }
-  return [];
+  throw new CloudApiError('kdrive', 'transient', 'Liste kDrive incomplète.');
 }
 
 function extractDataObject(payload: unknown): KDriveFileDto | null {

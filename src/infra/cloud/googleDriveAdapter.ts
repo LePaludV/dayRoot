@@ -114,15 +114,24 @@ export class GoogleDriveAdapter implements CloudStorageAdapter {
     url.searchParams.set('q', query);
     url.searchParams.set(
       'fields',
-      'files(id,name,size,sha256Checksum,md5Checksum,modifiedTime)',
+      'nextPageToken,files(id,name,size,sha256Checksum,md5Checksum,modifiedTime)',
     );
     url.searchParams.set('pageSize', '1000');
 
-    const resp = await this.http.request(url.toString(), { method: 'GET' });
-    const json = (await resp.json()) as { files?: GDriveFileDto[] };
+    const files: GDriveFileDto[] = [];
+    const pages = new Set<string>();
+    while (true) {
+      const resp = await this.http.request(url.toString(), { method: 'GET' });
+      const page = (await resp.json()) as { files?: GDriveFileDto[]; nextPageToken?: string };
+      if (!Array.isArray(page.files)) throw new Error('Liste Google Drive incomplète.');
+      files.push(...page.files);
+      if (!page.nextPageToken) break;
+      if (pages.has(page.nextPageToken)) throw new Error('Page Google Drive répétée.');
+      pages.add(page.nextPageToken);
+      url.searchParams.set('pageToken', page.nextPageToken);
+    }
     const clips: RemoteClipFile[] = [];
-
-    for (const file of json.files ?? []) {
+    for (const file of files) {
       if (file.id === undefined || file.name === undefined) {
         continue;
       }

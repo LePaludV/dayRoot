@@ -90,7 +90,7 @@ export async function commitStagedClip(
     verifyClipMetadata(metadata, input.expectedSha256, minDurationMs, maxDurationMs);
 
     const [localFiles, existingDateClips, existingDay] = await Promise.all([
-      deps.storage.listClipFiles(),
+      deps.storage.listClipFiles(false),
       deps.repo.getClipsByDate(input.dateIso),
       deps.repo.getDay(input.dateIso),
     ]);
@@ -139,14 +139,20 @@ export async function commitStagedClip(
     };
 
     const createdNewVersion = existingDateClips.length > 0;
-    await deps.repo.upsertDay({
-      dateIso: input.dateIso,
-      selectedClipId: createdNewVersion ? (existingDay?.selectedClipId ?? null) : clip.id,
-      needsSelection: createdNewVersion,
-      selectionConfirmedAt: createdNewVersion ? null : (existingDay?.selectionConfirmedAt ?? null),
-      updatedAt: now,
-    });
-    await deps.repo.upsertClip(clip);
+    await deps.repo.applyReconciliation(
+      [
+        {
+          dateIso: input.dateIso,
+          selectedClipId: createdNewVersion ? (existingDay?.selectedClipId ?? null) : clip.id,
+          needsSelection: createdNewVersion,
+          selectionConfirmedAt: createdNewVersion
+            ? null
+            : (existingDay?.selectionConfirmedAt ?? null),
+          updatedAt: now,
+        },
+      ],
+      [clip],
+    );
 
     return {
       clip,

@@ -61,7 +61,7 @@ export function buildDayDetailViewModel(
 ): DayDetailViewModel {
   const resolution = resolveDayState(dateIso, day, clips);
   const sortedClips = [...clips]
-    .filter((clip) => clip.dateIso === dateIso)
+    .filter((clip) => clip.dateIso === dateIso && (clip.isLocal || clip.isRemote))
     .sort((a, b) => a.versionNum - b.versionNum);
 
   let headerMessage = 'Aucun clip enregistré pour cette journée.';

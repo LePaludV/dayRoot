@@ -14,7 +14,7 @@ export interface AppConfigManifest {
   readonly version: string;
   readonly scheme: string;
   readonly orientation: 'portrait';
-  readonly plugins: readonly string[];
+  readonly plugins: readonly (string | [string, object])[];
   readonly ios: {
     readonly bundleIdentifier: string;
     readonly supportsTablet: boolean;
@@ -32,7 +32,7 @@ const config: AppConfigManifest = {
   version: '0.1.0',
   scheme: 'dayroot',
   orientation: 'portrait',
-  plugins: ['expo-sqlite'],
+  plugins: ['expo-dev-client', 'expo-sqlite', ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }]],
   ios: {
     bundleIdentifier: 'com.souverain.dayroot',
     supportsTablet: false,

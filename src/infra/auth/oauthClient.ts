@@ -1,6 +1,6 @@
 import { CloudApiError, type CloudProviderId } from '../../domain/models.ts';
 import type { TokenBundle, TokenStore } from '../../domain/ports.ts';
-import type { HttpFetchLike } from '../cloud/httpClient.ts';
+import type { HttpFetchLike, HttpResponseLike } from '../cloud/httpClient.ts';
 import { redactSecret } from './secureTokenStore.ts';
 
 export interface OAuthProviderEndpointConfig {
@@ -100,7 +100,7 @@ export class OAuthTokenClient {
     fallbackRefreshToken: string | null,
     secretToRedact: string,
   ): Promise<TokenBundle> {
-    let response;
+    let response: HttpResponseLike;
     try {
       response = await this.fetchImpl(this.config.tokenEndpoint, {
         method: 'POST',

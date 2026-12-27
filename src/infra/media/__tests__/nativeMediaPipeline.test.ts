@@ -62,6 +62,21 @@ describe('NativeMediaPipeline (AVFoundation / Media3)', () => {
     expect(calls.photo?.ensureSilentAudioTrack).toBe(true);
   });
 
+  it('demande à Media3 une seconde à 48 kHz au point choisi', async () => {
+    const { module, calls } = makeMockNativeModule('media3');
+    await new NativeMediaPipeline(module).trimVideo1s(
+      'file:///camera.3gp',
+      1.5,
+      'file:///staging/clip.mp4',
+      getVideoProfile('portrait'),
+    );
+    expect(calls.trim).toMatchObject({
+      startSec: 1.5,
+      ensureAudioTrack: true,
+      profile: { durationMs: 1000, audioSampleRate: 48000 },
+    });
+  });
+
   it('rejette les entrées invalides avant d’appeler Media3', async () => {
     const { module } = makeMockNativeModule('media3');
     const pipeline = new NativeMediaPipeline(module);
@@ -71,8 +86,6 @@ describe('NativeMediaPipeline (AVFoundation / Media3)', () => {
       pipeline.trimVideo1s('file:///in.mp4', -1, 'file:///staging/out.mp4', landscape),
     ).rejects.toThrow();
 
-    await expect(
-      pipeline.compileClips([], 'file:///staging/out.mp4', landscape),
-    ).rejects.toThrow();
+    await expect(pipeline.compileClips([], 'file:///staging/out.mp4', landscape)).rejects.toThrow();
   });
 });

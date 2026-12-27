@@ -16,10 +16,11 @@ function createExpoDbMock() {
     runAsync: (sql, params) => backing.run(sql, params),
     getFirstAsync: <T extends Record<string, SqlParam>>(sql: string, params: readonly SqlParam[]) =>
       backing.get<T>(sql, params),
-    getAllAsync: async <T extends Record<string, SqlParam>>(sql: string, params: readonly SqlParam[]) => [
-      ...(await backing.all<T>(sql, params)),
-    ],
-    withExclusiveTransactionAsync: async (task) => backing.withTransaction(task),
+    getAllAsync: async <T extends Record<string, SqlParam>>(
+      sql: string,
+      params: readonly SqlParam[],
+    ) => [...(await backing.all<T>(sql, params))],
+    withExclusiveTransactionAsync: async (task) => backing.withTransaction(() => task(database)),
   };
   return { database, close: () => backing.close() };
 }
@@ -44,7 +45,16 @@ describe('bootstrapApp', () => {
         hasPersistentAccess: async () => true,
         beginScopedAccess: async () => 'tok',
         endScopedAccess: async () => {},
-        listClipFiles: async () => [],
+        listClipFiles: async () => [
+          {
+            name: '2026-12-21.mp4',
+            uri: '/root/2026-12-21.mp4',
+            sizeBytes: 1024,
+            durationMs: 1000,
+            modifiedAt: 200,
+            sha256: 'existing',
+          },
+        ],
         existsInRoot: async () => false,
         probeFile: async () => ({
           sha256: 'abc',
@@ -87,34 +97,39 @@ describe('bootstrapApp', () => {
         }),
       };
 
-      const app = await bootstrapApp(
-        {
-          rootFolderName: '1SE-Souverain',
-          rootRef: 'bookmark-b64',
-          platform: 'ios',
-          kdriveClientId: 'kd-client',
-          kdriveApi: { baseUrl: 'https://api.infomaniak.com/2', driveId: '42' },
-          gdriveClientId: 'gd-client',
-        },
-        {
-          database: dbMock.database,
-          secureStore,
-          storageModule,
-          mediaModule,
-          fileTransfer: {
-            readBytes: async () => new Uint8Array([1, 2, 3]),
-            writeBytes: async () => {},
+      const start = () =>
+        bootstrapApp(
+          {
+            rootFolderName: '1SE-Souverain',
+            rootRef: 'bookmark-b64',
+            platform: 'ios',
+            kdriveClientId: 'kd-client',
+            kdriveApi: { baseUrl: 'https://api.infomaniak.com/2', driveId: '42' },
+            gdriveClientId: 'gd-client',
           },
-          fetchImpl: async () => ({
-            ok: true,
-            status: 200,
-            text: async () => '',
-            json: async () => ({}),
-            arrayBuffer: async () => new ArrayBuffer(0),
-          }),
-        },
-      );
+          {
+            database: dbMock.database,
+            secureStore,
+            storageModule,
+            mediaModule,
+            fileTransfer: {
+              readBytes: async () => new Uint8Array([1, 2, 3]),
+              writeBytes: async () => {},
+            },
+            fetchImpl: async () => ({
+              ok: true,
+              status: 200,
+              text: async () => '',
+              json: async () => ({}),
+              arrayBuffer: async () => new ArrayBuffer(0),
+            }),
+          },
+        );
 
+      const app = await start();
+      expect(await app.repo.listAllClips()).toMatchObject([
+        { filename: '2026-12-21.mp4', isLocal: true, isRemote: false },
+      ]);
       const providers = await app.repo.listProviders();
       expect(providers.map((p) => `${p.id}:${p.priority}:${p.status}`)).toEqual([
         'kdrive:1:disconnected',
@@ -133,6 +148,22 @@ describe('bootstrapApp', () => {
       expect(created.uploadJob?.primaryProvider).toBe('kdrive');
       expect(created.uploadJob?.fallbackProvider).toBe('gdrive');
       expect((await app.controller.getSyncStatusSummary()).queuedCount).toBe(1);
+
+      await app.tokenStore.saveTokens('gdrive', {
+        accessToken: 'example',
+        refreshToken: null,
+        expiresAt: null,
+        scope: null,
+      });
+      const restarted = await start();
+      expect((await restarted.repo.getProvider('gdrive'))?.status).toBe('ok');
+      expect(
+        (await restarted.repo.listJobsByStatus('queued')).filter(
+          (job) => job.type === 'SCAN_REMOTE',
+        ),
+      ).toMatchObject([{ primaryProvider: 'gdrive' }]);
+      expect((await restarted.repo.getClipById(created.clip.id))?.isLocal).toBe(false);
+      expect((await restarted.controller.openDay(created.clip.dateIso)).versions).toHaveLength(0);
     } finally {
       dbMock.close();
     }

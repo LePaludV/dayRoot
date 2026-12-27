@@ -22,7 +22,7 @@ export interface DayRootStorageNativeModule {
    * Android : no-op.
    */
   endScopedAccess(sessionToken: string): Promise<void>;
-  listClipFiles(rootRef: string): Promise<readonly LocalClipFileEntry[]>;
+  listClipFiles(rootRef: string, includeChecksums: boolean): Promise<readonly LocalClipFileEntry[]>;
   existsInRoot(rootRef: string, filename: string): Promise<boolean>;
   probeFile(fileUri: string): Promise<ClipMediaMetadata>;
   commitFileAtomically(
@@ -77,8 +77,8 @@ export class NativeScopedStorageAdapter implements StorageAdapter {
     return this.nativeModule.getStagingDir();
   }
 
-  async listClipFiles(): Promise<readonly LocalClipFileEntry[]> {
-    return this.withScope(() => this.nativeModule.listClipFiles(this.rootRef));
+  async listClipFiles(includeChecksums = true): Promise<readonly LocalClipFileEntry[]> {
+    return this.withScope(() => this.nativeModule.listClipFiles(this.rootRef, includeChecksums));
   }
 
   async existsInRoot(filename: string): Promise<boolean> {

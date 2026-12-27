@@ -7,16 +7,15 @@ import type { SqlDriver, SqlParam } from './sqlDriver.ts';
  */
 export interface ExpoSqliteLikeDatabase {
   execAsync(source: string): Promise<void>;
-  runAsync(source: string, params: readonly SqlParam[]): Promise<{ readonly changes: number }>;
+  runAsync(source: string, params: SqlParam[]): Promise<{ readonly changes: number }>;
   getFirstAsync<T extends Record<string, SqlParam>>(
     source: string,
-    params: readonly SqlParam[],
+    params: SqlParam[],
   ): Promise<T | null>;
-  getAllAsync<T extends Record<string, SqlParam>>(
-    source: string,
-    params: readonly SqlParam[],
-  ): Promise<T[]>;
-  withExclusiveTransactionAsync(task: () => Promise<void>): Promise<void>;
+  getAllAsync<T extends Record<string, SqlParam>>(source: string, params: SqlParam[]): Promise<T[]>;
+  withExclusiveTransactionAsync(
+    task: (transaction: ExpoSqliteLikeDatabase) => Promise<void>,
+  ): Promise<void>;
 }
 
 export class ExpoSqlDriver implements SqlDriver {
@@ -30,11 +29,8 @@ export class ExpoSqlDriver implements SqlDriver {
     await this.db.execAsync(sql);
   }
 
-  async run(
-    sql: string,
-    params: readonly SqlParam[] = [],
-  ): Promise<{ readonly changes: number }> {
-    const result = await this.db.runAsync(sql, params);
+  async run(sql: string, params: readonly SqlParam[] = []): Promise<{ readonly changes: number }> {
+    const result = await this.db.runAsync(sql, [...params]);
     return { changes: result.changes };
   }
 
@@ -42,7 +38,7 @@ export class ExpoSqlDriver implements SqlDriver {
     sql: string,
     params: readonly SqlParam[] = [],
   ): Promise<T | null> {
-    const row = await this.db.getFirstAsync<T>(sql, params);
+    const row = await this.db.getFirstAsync<T>(sql, [...params]);
     return row ?? null;
   }
 
@@ -50,14 +46,14 @@ export class ExpoSqlDriver implements SqlDriver {
     sql: string,
     params: readonly SqlParam[] = [],
   ): Promise<readonly T[]> {
-    return this.db.getAllAsync<T>(sql, params);
+    return this.db.getAllAsync<T>(sql, [...params]);
   }
 
-  async withTransaction<T>(fn: () => Promise<T>): Promise<T> {
+  async withTransaction<T>(fn: (transaction: SqlDriver) => Promise<T>): Promise<T> {
     let hasValue = false;
     let capturedValue: T | undefined;
-    await this.db.withExclusiveTransactionAsync(async () => {
-      capturedValue = await fn();
+    await this.db.withExclusiveTransactionAsync(async (transaction) => {
+      capturedValue = await fn(new ExpoSqlDriver(transaction));
       hasValue = true;
     });
     if (!hasValue) {

@@ -1,17 +1,26 @@
-import * as FileSystem from 'expo-file-system';
+import * as Crypto from 'expo-crypto';
+import * as WebBrowser from 'expo-web-browser';
+import { File } from 'expo-file-system';
+import { authorize } from './src/infra/auth/authorize.ts';
+import {
+  createGoogleDriveOAuthConfig,
+  createKDriveOAuthConfig,
+  OAuthTokenClient,
+} from './src/infra/auth/oauthClient.ts';
+import { KeychainTokenStore } from './src/infra/auth/secureTokenStore.ts';
 import * as ImagePicker from 'expo-image-picker';
-import { requireNativeModule } from 'expo-modules-core';
+import { requireOptionalNativeModule } from 'expo';
 import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import * as SQLite from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { bootstrapApp, type BootstrappedApp } from './src/app/bootstrap.ts';
 import { assertDateIso } from './src/domain/filename.ts';
 import type { OrientationMode } from './src/domain/mediaProfile.ts';
 import type { CloudProviderId, DateIso, SourceType } from './src/domain/models.ts';
-import { ExpoFileTransferAdapter } from './src/infra/cloud/expoFileTransfer.ts';
+import { ExpoFileTransferAdapter, toExpoUri } from './src/infra/cloud/expoFileTransfer.ts';
 import type { HttpFetchLike } from './src/infra/cloud/httpClient.ts';
 import type { DayRootMediaNativeModule } from './src/infra/media/nativeMediaBridge.ts';
 import type { DayRootStorageNativeModule } from './src/infra/storage/nativeBridge.ts';
@@ -50,26 +59,69 @@ const platformFetch: HttpFetchLike = async (url, init) => {
   };
 };
 
+const oauthConfigs = {
+  kdrive: createKDriveOAuthConfig(process.env.EXPO_PUBLIC_KDRIVE_CLIENT_ID ?? ''),
+  gdrive: createGoogleDriveOAuthConfig(process.env.EXPO_PUBLIC_GDRIVE_CLIENT_ID ?? ''),
+};
+
+function showError(error: unknown) {
+  Alert.alert('Day Root', error instanceof Error ? error.message : String(error));
+}
+
+type StorageModule = DayRootStorageNativeModule & RootFolderPickerNative;
+
 export default function App() {
+  const storageModule = requireOptionalNativeModule<StorageModule>('DayRootStorage');
+  const mediaModule = requireOptionalNativeModule<DayRootMediaNativeModule>('DayRootMedia');
+  if (!storageModule || !mediaModule) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.message}>
+          Ouvre ce projet avec le client de développement Day Root. Expo Go ne contient pas les
+          modules de stockage et de découpe vidéo.
+        </Text>
+      </View>
+    );
+  }
+  return <JournalApp storageModule={storageModule} mediaModule={mediaModule} />;
+}
+
+function JournalApp({
+  storageModule,
+  mediaModule,
+}: {
+  storageModule: StorageModule;
+  mediaModule: DayRootMediaNativeModule;
+}) {
   const [runtime, setRuntime] = useState<BootstrappedApp | null>(null);
   const [rootRef, setRootRef] = useState<string | null>(null);
   const [rootLabel, setRootLabel] = useState<string | null>(null);
   const [orientation, setOrientation] = useState<OrientationMode>('portrait');
   const [connectedProviders, setConnectedProviders] = useState<readonly CloudProviderId[]>([]);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [database] = useState(() => SQLite.openDatabaseAsync('dayroot.db'));
 
-  const storageModule = requireNativeModule<DayRootStorageNativeModule & RootFolderPickerNative>(
-    'DayRootStorage',
-  );
-  const mediaModule = requireNativeModule<DayRootMediaNativeModule>('DayRootMedia');
+  const runSync = useCallback(async (app: BootstrappedApp) => {
+    await app.syncWorker.waitForIdle();
+    await app.syncWorker.runOnce();
+    setRevision((v) => v + 1);
+  }, []);
 
   const initRuntime = useCallback(
     async (selectedRootRef: string, initialOrientation?: OrientationMode) => {
-      const database = await SQLite.openDatabaseAsync('dayroot.db');
+      setLoading(true);
+      const db = await database;
       const fileTransfer = new ExpoFileTransferAdapter({
-        readAsBase64Async: (uri) => FileSystem.readAsStringAsync(uri, { encoding: 'base64' }),
-        writeAsBase64Async: (uri, base64) =>
-          FileSystem.writeAsStringAsync(uri, base64, { encoding: 'base64' }),
+        readBytes: async (uri) => {
+          const token = await storageModule.beginScopedAccess(selectedRootRef);
+          try {
+            return await new File(uri).bytes();
+          } finally {
+            await storageModule.endScopedAccess(token);
+          }
+        },
+        writeBytes: async (uri, bytes) => new File(uri).write(bytes),
       });
 
       const app = await bootstrapApp(
@@ -78,15 +130,15 @@ export default function App() {
           rootRef: selectedRootRef,
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
           // À renseigner via app.config.ts / variables d'environnement EXPO_PUBLIC_*
-          kdriveClientId: process.env.EXPO_PUBLIC_KDRIVE_CLIENT_ID ?? '',
+          kdriveClientId: oauthConfigs.kdrive.clientId,
           kdriveApi: {
             baseUrl: process.env.EXPO_PUBLIC_KDRIVE_API_BASE_URL ?? 'https://api.infomaniak.com/2',
             driveId: process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID ?? '',
           },
-          gdriveClientId: process.env.EXPO_PUBLIC_GDRIVE_CLIENT_ID ?? '',
+          gdriveClientId: oauthConfigs.gdrive.clientId,
         },
         {
-          database,
+          database: db,
           secureStore: SecureStore,
           storageModule,
           mediaModule,
@@ -105,13 +157,13 @@ export default function App() {
         }
       }
       const providers = await app.repo.listProviders();
-      setConnectedProviders(
-        providers.filter((p) => p.status === 'ok').map((p) => p.id),
-      );
+      setConnectedProviders(providers.filter((p) => p.status === 'ok').map((p) => p.id));
       setRuntime(app);
-      void app.syncWorker.runOnce();
+      if (providers.some((p) => p.enabled && p.status === 'ok')) {
+        void runSync(app).catch(showError);
+      }
     },
-    [mediaModule, storageModule],
+    [database, mediaModule, storageModule, runSync],
   );
 
   useEffect(() => {
@@ -127,7 +179,9 @@ export default function App() {
           await initRuntime(savedRef);
         }
       } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : String(error));
+        showError(error);
+      } finally {
+        setLoading(false);
       }
     })();
   }, [initRuntime]);
@@ -138,27 +192,42 @@ export default function App() {
       return;
     }
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        void runtime.syncWorker.runOnce();
+      if (nextState === 'active' && connectedProviders.length > 0) {
+        void runSync(runtime).catch(showError);
       }
     });
     return () => subscription.remove();
-  }, [runtime]);
+  }, [runtime, connectedProviders, runSync]);
 
   const handlePickRootFolder = async () => {
     const picked = await storageModule.pickRootFolder();
     if (picked === null) {
       return;
     }
-    await Promise.all([
-      SecureStore.setItemAsync(ROOT_REF_STORAGE_KEY, picked.rootRef),
-      SecureStore.setItemAsync(ROOT_LABEL_STORAGE_KEY, picked.label),
-    ]);
+    if (runtime) {
+      setLoading(true);
+      runtime.syncWorker.stop();
+      try {
+        await runtime.syncWorker.waitForIdle();
+        await initRuntime(picked.rootRef);
+      } catch (error) {
+        runtime.syncWorker.resume();
+        throw error;
+      } finally {
+        setLoading(false);
+      }
+    }
     setRootRef(picked.rootRef);
     setRootLabel(picked.label);
+    if (runtime) await saveRoot(picked.rootRef, picked.label);
   };
 
-  const handlePickMedia = async (sourceType: SourceType): Promise<string | null> => {
+  const saveRoot = async (ref: string, label: string) => {
+    await SecureStore.setItemAsync(ROOT_LABEL_STORAGE_KEY, label);
+    await SecureStore.setItemAsync(ROOT_REF_STORAGE_KEY, ref);
+  };
+
+  const handlePickMedia = async (sourceType: SourceType) => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: sourceType === 'photo' ? 'images' : 'videos',
       quality: 1,
@@ -166,33 +235,61 @@ export default function App() {
     if (result.canceled || result.assets === null || result.assets.length === 0) {
       return null;
     }
-    return result.assets[0]?.uri ?? null;
+    const asset = result.assets[0];
+    return asset ? { uri: asset.uri, durationMs: asset.duration ?? null } : null;
   };
 
-  const handleConnectProvider = (provider: CloudProviderId) => {
-    // Le navigateur système OAuth PKCE (expo-auth-session) est à déclencher ici
-    // avec generatePkcePair() + oauthClients[provider].exchangeAuthorizationCode().
-    setErrorMessage(
-      `Connexion OAuth PKCE ${provider === 'kdrive' ? 'kDrive' : 'Google Drive'} : configure d'abord EXPO_PUBLIC_${provider.toUpperCase()}_CLIENT_ID.`,
-    );
+  const handleConnectProvider = async (provider: CloudProviderId) => {
+    if (provider === 'kdrive' && !process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID?.trim()) {
+      throw new Error('Configure EXPO_PUBLIC_KDRIVE_DRIVE_ID avant de connecter kDrive.');
+    }
+    const config = oauthConfigs[provider];
+    const client =
+      runtime?.oauthClients[provider] ??
+      new OAuthTokenClient(config, new KeychainTokenStore(SecureStore), platformFetch);
+    const connected = await authorize(config, client, {
+      crypto: {
+        getRandomValues: (bytes) => Crypto.getRandomValues(bytes),
+        sha256: (bytes) => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes),
+      },
+      open: async (url, redirect) => {
+        const result = await WebBrowser.openAuthSessionAsync(url, redirect);
+        return result.type === 'success' ? result.url : null;
+      },
+    });
+    if (!connected) return;
+    setConnectedProviders((current) => [...new Set([...current, provider])]);
+    if (runtime) {
+      const record = await runtime.repo.getProvider(provider);
+      if (!record) throw new Error('Fournisseur introuvable.');
+      await runtime.repo.upsertProvider({
+        ...record,
+        enabled: true,
+        connectedAt: Date.now(),
+        status: 'ok',
+        rootFolderId: null,
+      });
+      setRevision((v) => v + 1);
+      await runtime.syncWorker.enqueueRemoteScan(provider, String(Date.now()));
+      await runSync(runtime);
+    }
   };
 
   const handleShareCompilation = (stagingUri: string, filename: string) => {
     void (async () => {
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(stagingUri, {
+        await Sharing.shareAsync(toExpoUri(stagingUri), {
           mimeType: 'video/mp4',
           dialogTitle: filename,
         });
       }
-    })();
+    })().catch(showError);
   };
 
-  if (errorMessage !== null && runtime === null) {
+  if (loading) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorTitle}>Erreur d’initialisation</Text>
-        <Text style={styles.errorText}>{errorMessage}</Text>
+        <Text style={styles.message}>Ouverture du journal…</Text>
       </View>
     );
   }
@@ -203,12 +300,15 @@ export default function App() {
         orientationMode={orientation}
         rootFolderLabel={rootLabel}
         connectedProviders={connectedProviders}
-        onPickRootFolder={() => void handlePickRootFolder()}
+        onPickRootFolder={() => void handlePickRootFolder().catch(showError)}
         onChangeOrientation={(mode) => setOrientation(mode)}
-        onConnectProvider={handleConnectProvider}
+        onConnectProvider={(provider) => void handleConnectProvider(provider).catch(showError)}
         onComplete={() => {
           if (rootRef !== null) {
-            void initRuntime(rootRef, orientation);
+            void initRuntime(rootRef, orientation)
+              .then(() => saveRoot(rootRef, rootLabel ?? DEFAULT_ROOT_FOLDER_NAME))
+              .catch(showError)
+              .finally(() => setLoading(false));
           }
         }}
       />
@@ -217,11 +317,15 @@ export default function App() {
 
   return (
     <AppShell
+      revision={revision}
+      onJobsQueued={() => {
+        if (connectedProviders.length > 0) void runSync(runtime).catch(showError);
+      }}
       controller={runtime.controller}
       todayIso={todayIsoLocal()}
       onPickMedia={handlePickMedia}
-      onSelectRootFolder={() => void handlePickRootFolder()}
-      onConnectProvider={handleConnectProvider}
+      onSelectRootFolder={() => void handlePickRootFolder().catch(showError)}
+      onConnectProvider={(provider) => void handleConnectProvider(provider).catch(showError)}
       onShareCompilation={handleShareCompilation}
     />
   );
@@ -236,6 +340,5 @@ const styles = StyleSheet.create({
     padding: SPACING.xl,
     gap: SPACING.sm,
   },
-  errorTitle: { color: COLORS.danger, fontSize: 18, fontWeight: '700' },
-  errorText: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center' },
+  message: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center' },
 });

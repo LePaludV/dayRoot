@@ -13,7 +13,7 @@ Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde p
 
 | Domaine | Choix validé |
 | --- | --- |
-| Runtime / Outillage dev & CI | **Bun `1.5.0`** (`bun check`, `bun lint`, `bun fmt`, `bun test`, `bun:sqlite`) |
+| Runtime / Outillage dev & CI | **Bun `1.5.0`**, TypeScript et Biome |
 | Mobile | **Expo custom dev build** (React Native + TypeScript strict) |
 | Base locale | **`expo-sqlite`** (même schéma et repo que `bun:sqlite` via l'interface `SqlDriver`) |
 | Traitement média | **Natifs dédiés : AVFoundation (iOS) / Media3 (Android)** |
@@ -36,15 +36,63 @@ Domain / Use Cases (src/domain/* — TypeScript pur, zéro import natif/réseau)
 
 Les modules natifs Swift et Kotlin prêts pour le *custom dev build* Expo se trouvent dans [`modules/day-root-native/`](modules/day-root-native/).
 
-## Commandes (Bun 1.5)
+## Installation et contrôles
+
+Utiliser Bun 1.5.0 et Node 22.22.0 pour reproduire la CI. Les modules locaux nécessitent un build natif Expo.
 
 ```bash
-bun run check    # Vérification TypeScript stricte (bun check)
-bun run lint     # Lint statique (bun lint)
-bun run fmt      # Formatage (bun fmt)
-bun test         # Tests unitaires & d'intégration (SQLite réel via bun:sqlite)
-bun run verify   # check + lint + test
+bun install --frozen-lockfile
+bun run verify   # TypeScript strict, Biome et tests Bun
+bun run check    # TypeScript seul
+bun run lint     # Biome seul
+bun run fmt      # Réécrit les fichiers TypeScript
+bun test
 ```
+
+## Téléphone et émulateur Android avec Expo 58
+
+Le QR code de `bun run start` ouvre le **client de développement Day Root**. Expo Go ne contient ni le module de découpe Media3 ni le module de stockage SAF. Installer le client une première fois et le reconstruire après chaque modification native ou changement de SDK.
+
+1. Avec nvm, exécuter `nvm install` puis `nvm use` à la racine pour charger la version de `.nvmrc`.
+2. Démarrer l’émulateur ou connecter le téléphone en USB avec le débogage Android activé.
+3. Lancer `bun run android --device` et sélectionner l’appareil. Le client et Metro démarrent ensemble.
+4. Pour les sessions suivantes, lancer `bun run start`. Sur le téléphone, ouvrir le QR code avec Day Root sur le même réseau Wi-Fi. Sur l’émulateur, appuyer sur `a` dans Metro.
+
+### Diagnostic de la découpe
+
+Avec un seul appareil connecté, lancer `bun run logs:android` et reproduire l’import. Avec plusieurs appareils, préciser la cible, par exemple `ANDROID_SERIAL=emulator-5554 bun run logs:android` après vérification par `adb devices`.
+
+Tester une vidéo de trois secondes enregistrée sur l’émulateur, avec audio AMR 8 kHz si disponible. Exporter d’abord à 0 s puis à 1 s. Les lignes `DayRootMedia` indiquent la plage demandée puis la durée mesurée. Vérifier que le clip apparaît dans le calendrier et que le son est conservé. La tolérance reste de 800 à 1 200 ms. Pour une erreur, partager seulement les lignes pertinentes, en masquant les chemins privés.
+
+## Builds depuis une copie propre
+
+Les projets générés à la racine sont ignorés. Les sources Swift, Kotlin, Gradle et le podspec de `modules/day-root-native` sont indispensables. Après une modification native, reconstruire le client avant de tester.
+
+- Android utilise le JDK 17 et le SDK Android 37. Définir `ANDROID_HOME` et `JAVA_HOME`.
+- iOS cible la version 16.4 minimum. Installer Xcode avec le SDK iOS et CocoaPods, puis valider la licence Xcode.
+- La [CI](.github/workflows/verify.yml) vérifie aussi les deux bundles et compile Android ARM64 debug et iOS simulateur sans signature.
+
+```bash
+node_modules/.bin/expo prebuild --no-install --platform android
+(cd android && NODE_ENV=development ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a)
+bun run android
+```
+
+```bash
+node_modules/.bin/expo prebuild --no-install --platform ios
+(cd ios && pod install)
+bun run ios
+```
+
+## Vérification fonctionnelle
+
+1. Ouvrir un dossier de test contenant `2026-12-21.mp4` et `2026-12-21_v2.mp4`. Vérifier les deux versions, sélectionner la seconde puis relancer sans réseau.
+2. Ajouter un clip, relancer et vérifier le fichier, le calendrier et la sélection conservée. Sur Android, choisir un fournisseur SAF qui autorise la relecture et le renommage.
+3. Changer de dossier dans les réglages. Vérifier que les nouvelles écritures vont dans le dossier sélectionné.
+4. Pour tester le cloud, copier [.env.example](.env.example) dans `.env.local`, renseigner les identifiants publics et enregistrer le retour `dayroot://oauth` si le fournisseur et le type de client le permettent. Ne jamais placer de secret dans `EXPO_PUBLIC_*`. Relancer Metro.
+5. Vérifier l’annulation, la connexion, le scan distant, un transfert et le renouvellement par fournisseur avec des comptes de test. Les autorisations et URI acceptées par chaque fournisseur restent à confirmer sur appareil.
+
+Le démarrage relit les clips locaux et vérifie leurs empreintes. Le coût de cette opération reste à mesurer sur un long historique. Le scan local conserve les états distants hors ligne. Un scan distant est planifié à la connexion et au démarrage pour les comptes connectés, avec dédoublonnage par heure au démarrage.
 
 ## Documentation du projet
 
@@ -55,10 +103,12 @@ bun run verify   # check + lint + test
 - [Rapport Sprint 4 — Sync API, OAuth PKCE & worker](docs/sprints/sprint-4.md)
 - [Rapport Sprint 5 — Câblage Expo & modules natifs iOS/Android](docs/sprints/sprint-5.md)
 
-## Feuille de route
+## Historique des sprints
+
+Ces jalons décrivent les composants développés. Les validations sur appareil et avec les services cloud restent à effectuer.
 
 - [x] **Sprint 1** — Socle Bun + TS strict, domaine pur, parser/versioning, états jour, `SyncEngine`, migrations SQLite v1, tests.
 - [x] **Sprint 1b & Sprint 2** — Profil vidéo paramétrable, migration SQLite v2 (`journal_settings`), driver `expo-sqlite`, ponts natifs SAF/bookmark, pipeline média natif AVFoundation/Media3, use cases création & compilation, tests.
 - [x] **Sprint 3** — UI Journal & Versions (ViewModels purs, `JournalController`, écrans React Native, confirmation suppression, pré-flight compilation, réglages orientation).
-- [x] **Sprint 4** — OAuth PKCE Keychain/Keystore, client HTTP résilient, adapters API `kdrive` et `gdrive` (`drive.file`), worker `SyncWorker` *single-flight*, tests d'intégration bout-en-bout.
-- [x] **Sprint 5** — Câblage Expo (`App.tsx`, `bootstrap.ts`, `OnboardingScreen`, OAuth token exchange/refresh, `ExpoFileTransferAdapter`) et modules natifs Swift (AVFoundation + Bookmark) / Kotlin (Media3 + SAF + Gradle).
+- [ ] **Sprint 4** — OAuth PKCE Keychain/Keystore, client HTTP résilient, adapters API `kdrive` et `gdrive` (`drive.file`), worker `SyncWorker` *single-flight*, tests d'intégration bout-en-bout.
+- [ ] **Sprint 5** — Câblage Expo (`App.tsx`, `bootstrap.ts`, `OnboardingScreen`, OAuth token exchange/refresh, `ExpoFileTransferAdapter`) et modules natifs Swift (AVFoundation + Bookmark) / Kotlin (Media3 + SAF + Gradle).

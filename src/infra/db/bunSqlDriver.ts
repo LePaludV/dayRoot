@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import type { SqlDriver, SqlParam } from './sqlDriver.ts';
 
 /**
- * Implémentation `SqlDriver` s'appuyant sur `bun:sqlite` (SQLite 3.51 intégré à Bun 1.5).
+ * Implémentation `SqlDriver` s'appuyant sur `bun:sqlite`.
  * Utilisée pour les tests d'intégration réels et scripts de vérification hors mobile.
  */
 export class BunSqlDriver implements SqlDriver {
@@ -44,10 +44,10 @@ export class BunSqlDriver implements SqlDriver {
     return stmt.all(...params) as T[];
   }
 
-  async withTransaction<T>(fn: () => Promise<T>): Promise<T> {
+  async withTransaction<T>(fn: (transaction: SqlDriver) => Promise<T>): Promise<T> {
     await this.exec('BEGIN IMMEDIATE TRANSACTION;');
     try {
-      const value = await fn();
+      const value = await fn(this);
       await this.exec('COMMIT;');
       return value;
     } catch (error) {

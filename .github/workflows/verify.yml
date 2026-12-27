@@ -1,0 +1,59 @@
+name: Vérifications
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - run: bun run verify
+      - run: node_modules/.bin/expo export --platform android --platform ios
+  native:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-latest
+          - platform: ios
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bun install --frozen-lockfile
+      - run: node_modules/.bin/expo prebuild --no-install --platform ${{ matrix.platform }}
+      - if: matrix.platform == 'android'
+        working-directory: android
+        env:
+          NODE_ENV: development
+        run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
+      - if: matrix.platform == 'ios'
+        working-directory: ios
+        run: |
+          pod install
+          xcodebuild -workspace 1SESouverain.xcworkspace -scheme 1SESouverain \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build

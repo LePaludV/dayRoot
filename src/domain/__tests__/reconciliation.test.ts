@@ -80,6 +80,12 @@ describe('reconcileStorageIndex', () => {
 
     expect(result.ignoredLocalFilenames).toEqual(['notes.txt']);
     expect(result.clips).toHaveLength(3);
+    const offline = reconcileStorageIndex({
+      existingDays: result.days, existingClips: result.clips, localFiles: [],
+      remoteProvider: null, remoteFiles: [], now: 6000, idGenerator: makeIdGen(),
+    });
+    expect(offline.clips.filter(clip => clip.isRemote)).toHaveLength(3);
+    expect(offline.clips.some(clip => clip.isLocal)).toBe(false);
 
     const day1 = result.days.find((day) => day.dateIso === d1) ?? null;
     const day2 = result.days.find((day) => day.dateIso === d2) ?? null;

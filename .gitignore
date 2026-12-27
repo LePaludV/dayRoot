@@ -5,9 +5,12 @@ node_modules/
 # Builds & native artifacts
 dist/
 build/
+.gradle/
+.kotlin/
+local.properties
 .expo/
-ios/
-android/
+/ios/
+/android/
 *.ipa
 *.apk
 *.aab
@@ -30,3 +33,6 @@ android/
 *.log
 .vscode/
 .idea/
+
+# Rapports de diagnostic Android (données locales)
+/bugreport-*.zip

@@ -55,7 +55,7 @@ const MONTH_LABELS_FR: readonly string[] = [
   'Décembre',
 ];
 
-const WEEKDAY_LABELS_FR: readonly string[] = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+const WEEKDAY_LABELS_FR: readonly string[] = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'];
 
 export function badgeStateToTone(state: DayBadgeState, needsSelection: boolean): BadgeTone {
   switch (state) {

@@ -1,3 +1,13 @@
+export interface PkceCrypto {
+  getRandomValues(bytes: Uint8Array<ArrayBuffer>): void;
+  sha256(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer>;
+}
+
+const webCrypto: PkceCrypto = {
+  getRandomValues: (bytes) => crypto.getRandomValues(bytes),
+  sha256: (bytes) => crypto.subtle.digest('SHA-256', bytes),
+};
+
 export interface PkcePair {
   readonly codeVerifier: string;
   readonly codeChallenge: string;
@@ -16,14 +26,14 @@ function bytesToBase64Url(bytes: Uint8Array): string {
  * Génère une paire PKCE RFC 7636 (`S256`) sans aucune dépendance externe.
  * Compatible Bun 1.5, navigateurs et runtimes React Native/Expo équipés de Web Crypto.
  */
-export async function generatePkcePair(byteLength = 32): Promise<PkcePair> {
+export async function generatePkcePair(byteLength = 32, source = webCrypto): Promise<PkcePair> {
   const safeLength = Math.min(96, Math.max(32, Math.floor(byteLength)));
   const randomBytes = new Uint8Array(safeLength);
-  crypto.getRandomValues(randomBytes);
+  source.getRandomValues(randomBytes);
 
   const codeVerifier = bytesToBase64Url(randomBytes);
   const encodedVerifier = new TextEncoder().encode(codeVerifier);
-  const digest = await crypto.subtle.digest('SHA-256', encodedVerifier);
+  const digest = await source.sha256(encodedVerifier);
   const codeChallenge = bytesToBase64Url(new Uint8Array(digest));
 
   return {
@@ -33,10 +43,10 @@ export async function generatePkcePair(byteLength = 32): Promise<PkcePair> {
   };
 }
 
-export function generateOAuthState(byteLength = 16): string {
+export function generateOAuthState(byteLength = 16, source = webCrypto): string {
   const safeLength = Math.min(64, Math.max(16, Math.floor(byteLength)));
   const randomBytes = new Uint8Array(safeLength);
-  crypto.getRandomValues(randomBytes);
+  source.getRandomValues(randomBytes);
   return bytesToBase64Url(randomBytes);
 }
 

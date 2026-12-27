@@ -326,8 +326,8 @@ export class SqliteIndexRepo implements LocalIndexRepo {
     clipId: string,
     confirmedAt: number,
   ): Promise<void> {
-    await this.driver.withTransaction(async () => {
-      const clip = await this.driver.get<ClipRow>(
+    await this.driver.withTransaction(async (tx) => {
+      const clip = await tx.get<ClipRow>(
         'SELECT * FROM clips WHERE id = ? AND date_iso = ?',
         [clipId, dateIso],
       );
@@ -338,7 +338,7 @@ export class SqliteIndexRepo implements LocalIndexRepo {
         );
       }
 
-      await this.driver.run(
+      await tx.run(
         `UPDATE days
          SET selected_clip_id = ?, needs_selection = 0, selection_confirmed_at = ?, updated_at = ?
          WHERE date_iso = ?`,
@@ -427,34 +427,34 @@ export class SqliteIndexRepo implements LocalIndexRepo {
       );
     }
 
-    await this.driver.withTransaction(async () => {
-      const existing = await this.driver.get<ClipRow>('SELECT * FROM clips WHERE id = ?', [clipId]);
+    await this.driver.withTransaction(async (tx) => {
+      const existing = await tx.get<ClipRow>('SELECT * FROM clips WHERE id = ?', [clipId]);
       if (existing === null) {
         return;
       }
 
-      await this.driver.run('DELETE FROM clips WHERE id = ?', [clipId]);
-      const remaining = await this.driver.all<ClipRow>(
+      await tx.run('DELETE FROM clips WHERE id = ?', [clipId]);
+      const remaining = await tx.all<ClipRow>(
         'SELECT * FROM clips WHERE date_iso = ? ORDER BY version_num ASC',
         [existing.date_iso],
       );
 
       if (remaining.length === 0) {
-        await this.driver.run('DELETE FROM days WHERE date_iso = ?', [existing.date_iso]);
+        await tx.run('DELETE FROM days WHERE date_iso = ?', [existing.date_iso]);
       } else if (remaining.length === 1) {
-        await this.driver.run(
+        await tx.run(
           `UPDATE days
            SET selected_clip_id = ?, needs_selection = 0, selection_confirmed_at = NULL, updated_at = ?
            WHERE date_iso = ?`,
           [remaining[0]?.id ?? null, confirmation.confirmedAt, existing.date_iso],
         );
       } else {
-        const day = await this.driver.get<DayRow>('SELECT * FROM days WHERE date_iso = ?', [
+        const day = await tx.get<DayRow>('SELECT * FROM days WHERE date_iso = ?', [
           existing.date_iso,
         ]);
         const selectedStillPresent = remaining.some((row) => row.id === day?.selected_clip_id);
         if (!selectedStillPresent) {
-          await this.driver.run(
+          await tx.run(
             `UPDATE days
              SET selected_clip_id = NULL, needs_selection = 1, selection_confirmed_at = NULL, updated_at = ?
              WHERE date_iso = ?`,
@@ -469,12 +469,13 @@ export class SqliteIndexRepo implements LocalIndexRepo {
     days: readonly DayRecord[],
     clips: readonly ClipRecord[],
   ): Promise<void> {
-    await this.driver.withTransaction(async () => {
+    await this.driver.withTransaction(async (tx) => {
+      const repo = new SqliteIndexRepo(tx);
       for (const day of days) {
-        await this.upsertDay(day);
+        await repo.upsertDay(day);
       }
       for (const clip of clips) {
-        await this.upsertClip(clip);
+        await repo.upsertClip(clip);
       }
     });
   }

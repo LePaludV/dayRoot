@@ -5,17 +5,41 @@
   "description": "1SE Souverain — Journal vidéo quotidien local-first (1 seconde/jour)",
   "type": "module",
   "scripts": {
-    "check": "bun check",
-    "lint": "bun lint --no-script src",
-    "fmt": "bun fmt src app.config.ts",
+    "check": "tsc --noEmit",
+    "lint": "biome lint src App.tsx index.ts app.config.ts",
+    "fmt": "biome format --write src App.tsx index.ts app.config.ts",
     "test": "bun test",
     "test:watch": "bun test --watch",
-    "verify": "bun check && bun lint src && bun test"
+    "verify": "bun run check && bun run lint && bun test",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "start": "expo start --dev-client",
+    "logs:android": "adb logcat -v time DayRootMedia:V ReactNativeJS:W AndroidRuntime:E TransformerInternal:I \"*:S\""
   },
   "engines": {
-    "bun": ">=1.5.0"
+    "bun": ">=1.5.0",
+    "node": "^22.13.0 || ^24.3.0 || >=26"
   },
   "devDependencies": {
-    "@types/bun": "^1.5.0"
-  }
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "typescript": "~6.0.3",
+    "@biomejs/biome": "2.6.12"
+  },
+  "dependencies": {
+    "expo": "~58.1.5",
+    "expo-file-system": "~58.0.18",
+    "expo-image-picker": "~58.0.10",
+    "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.25",
+    "expo-sqlite": "~58.0.20",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "expo-web-browser": "~58.1.0",
+    "expo-crypto": "~58.0.9",
+    "expo-build-properties": "~58.0.12",
+    "expo-dev-client": "~58.0.23"
+  },
+  "packageManager": "bun@1.5.0",
+  "main": "index.ts"
 }

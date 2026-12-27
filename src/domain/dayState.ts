@@ -56,7 +56,7 @@ export function resolveDayState(
   day: DayRecord | null,
   clips: readonly ClipRecord[],
 ): DayResolution {
-  const dayClips = clips.filter((clip) => clip.dateIso === dateIso);
+  const dayClips = clips.filter((clip) => clip.dateIso === dateIso && (clip.isLocal || clip.isRemote));
   const clipCount = dayClips.length;
 
   if (clipCount === 0) {
@@ -274,9 +274,9 @@ export function buildCompilationPreflight(
     }
 
     const activeClip = dayClips.find((clip) => clip.id === resolution.activeClipId);
-    if (activeClip !== undefined && activeClip.isLocal) {
+    if (activeClip?.isLocal) {
       readyLocalClips.push(activeClip);
-    } else if (activeClip !== undefined && activeClip.isRemote) {
+    } else if (activeClip?.isRemote) {
       cloudOnlyDates.push(dateIso);
     } else {
       missingDates.push(dateIso);

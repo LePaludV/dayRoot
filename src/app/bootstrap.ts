@@ -1,3 +1,4 @@
+import { reconcileStorageIndex } from '../domain/reconciliation.ts';
 import type { CloudProviderId } from '../domain/models.ts';
 import type {
   Clock,
@@ -15,9 +16,16 @@ import {
   createKDriveOAuthConfig,
   OAuthTokenClient,
 } from '../infra/auth/oauthClient.ts';
-import { KeychainTokenStore, type SecureKeyValueStoreLike } from '../infra/auth/secureTokenStore.ts';
+import {
+  KeychainTokenStore,
+  type SecureKeyValueStoreLike,
+} from '../infra/auth/secureTokenStore.ts';
 import { GoogleDriveAdapter } from '../infra/cloud/googleDriveAdapter.ts';
-import { BearerAuthHttpClient, type FileTransferPort, type HttpFetchLike } from '../infra/cloud/httpClient.ts';
+import {
+  BearerAuthHttpClient,
+  type FileTransferPort,
+  type HttpFetchLike,
+} from '../infra/cloud/httpClient.ts';
 import { KDriveAdapter, type KDriveApiConfig } from '../infra/cloud/kdriveAdapter.ts';
 import { ExpoSqlDriver, type ExpoSqliteLikeDatabase } from '../infra/db/expoSqlDriver.ts';
 import { runMigrations } from '../infra/db/migrations.ts';
@@ -129,6 +137,25 @@ export async function bootstrapApp(
   );
   const media = new NativeMediaPipeline(adapters.mediaModule);
 
+  if (!(await storage.hasPersistentRootAccess())) {
+    throw new Error('Accès au dossier perdu. Sélectionne à nouveau ton dossier.');
+  }
+  const [existingDays, existingClips, localFiles] = await Promise.all([
+    repo.listDays(),
+    repo.listAllClips(),
+    storage.listClipFiles(),
+  ]);
+  const local = reconcileStorageIndex({
+    existingDays,
+    existingClips,
+    localFiles,
+    remoteProvider: null,
+    remoteFiles: [],
+    idGenerator,
+    now: clock.now(),
+  });
+  await repo.applyReconciliation(local.days, local.clips);
+
   const redirectUri = config.oauthRedirectUri ?? 'dayroot://oauth';
   const kdriveOAuth = new OAuthTokenClient(
     createKDriveOAuthConfig(config.kdriveClientId, redirectUri),
@@ -180,6 +207,20 @@ export async function bootstrapApp(
     clock,
     idGenerator,
   });
+
+  for (const provider of await repo.listProviders()) {
+    if (!provider.enabled) continue;
+    const tokens = await tokenStore.getTokens(provider.id);
+    if (!tokens) {
+      if (provider.status === 'ok') await repo.updateProviderStatus(provider.id, 'auth_required');
+      continue;
+    }
+    if (provider.status === 'auth_required') continue;
+    if (provider.status === 'disconnected') {
+      await repo.upsertProvider({ ...provider, status: 'ok', connectedAt: clock.now() });
+    }
+    await syncWorker.enqueueRemoteScan(provider.id, String(Math.floor(clock.now() / 3600000)));
+  }
 
   const controller = new JournalController({
     repo,

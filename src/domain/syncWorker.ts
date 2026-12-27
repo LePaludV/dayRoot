@@ -42,6 +42,10 @@ export class SyncWorker {
     return this.runningPromise !== null;
   }
 
+  async waitForIdle(): Promise<void> {
+    await this.runningPromise;
+  }
+
   stop(): void {
     this.stopped = true;
   }

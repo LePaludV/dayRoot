@@ -9,15 +9,16 @@ import type {
 } from './models.ts';
 import type { IdGenerator } from './ports.ts';
 
-export interface ReconciliationInput {
+export type ReconciliationInput = {
   readonly existingDays: readonly DayRecord[];
   readonly existingClips: readonly ClipRecord[];
   readonly localFiles: readonly LocalClipFileEntry[];
-  readonly remoteFiles: readonly RemoteClipFile[];
-  readonly remoteProvider: CloudProviderId;
   readonly now: number;
   readonly idGenerator: IdGenerator;
-}
+} & (
+  | { readonly remoteProvider: CloudProviderId; readonly remoteFiles: readonly RemoteClipFile[] }
+  | { readonly remoteProvider: null; readonly remoteFiles: readonly [] }
+);
 
 export interface ReconciliationOutput {
   readonly days: readonly DayRecord[];
@@ -196,7 +197,7 @@ export function reconcileStorageIndex(input: ReconciliationInput): Reconciliatio
   for (const [key, clip] of clipsBySlot.entries()) {
     const isLocalNow = seenLocalSlots.has(key);
     const isRemoteNow =
-      clip.remoteProvider === input.remoteProvider || clip.remoteProvider === null
+      input.remoteProvider !== null && (clip.remoteProvider === input.remoteProvider || clip.remoteProvider === null)
         ? seenRemoteSlots.has(key)
         : clip.isRemote;
 

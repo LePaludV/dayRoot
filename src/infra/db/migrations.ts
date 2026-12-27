@@ -130,9 +130,9 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
       continue;
     }
 
-    await driver.withTransaction(async () => {
-      await driver.exec(migration.sql);
-      await driver.run(
+    await driver.withTransaction(async (tx) => {
+      await tx.exec(migration.sql);
+      await tx.run(
         'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
         [migration.version, migration.name, Date.now()],
       );

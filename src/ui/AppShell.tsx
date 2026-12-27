@@ -15,7 +15,7 @@ import type {
 } from '../presentation/journalController.ts';
 import type { SettingsViewModel } from '../presentation/settingsViewModel.ts';
 import { CalendarScreen } from './screens/CalendarScreen.tsx';
-import { ClipEditorScreen } from './screens/ClipEditorScreen.tsx';
+import { ClipEditorScreen, type PickedMedia } from './screens/ClipEditorScreen.tsx';
 import { CompilationScreen } from './screens/CompilationScreen.tsx';
 import { DayDetailModal } from './screens/DayDetailModal.tsx';
 import { SettingsScreen } from './screens/SettingsScreen.tsx';
@@ -24,9 +24,11 @@ import { COLORS, SPACING } from './theme.ts';
 type ActiveTab = 'calendar' | 'compile' | 'settings';
 
 export interface AppShellProps {
+  readonly revision: number;
+  readonly onJobsQueued: () => void;
   readonly controller: JournalController;
   readonly todayIso: DateIso;
-  readonly onPickMedia: (sourceType: SourceType) => Promise<string | null>;
+  readonly onPickMedia: (sourceType: SourceType) => Promise<PickedMedia | null>;
   readonly onSelectRootFolder: () => void;
   readonly onConnectProvider: (provider: CloudProviderId) => void;
   readonly onShareCompilation: (stagingUri: string, filename: string) => void;
@@ -76,9 +78,15 @@ export function AppShell(props: AppShellProps) {
     setSettingsModel(nextSettings);
   }, [props.controller, props.todayIso, yearMonth.month, yearMonth.year]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: la révision signale une écriture SQLite externe à cet écran.
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, props.revision]);
+
+  const refreshAfterQueue = async () => {
+    props.onJobsQueued();
+    await refresh();
+  };
 
   if (editingDate !== null) {
     return (
@@ -90,7 +98,7 @@ export function AppShell(props: AppShellProps) {
         onSubmitClip={async (params) => {
           await props.controller.createClip(params);
           setEditingDate(null);
-          await refresh();
+          await refreshAfterQueue();
         }}
       />
     );
@@ -110,7 +118,7 @@ export function AppShell(props: AppShellProps) {
             }}
             onPressQuickAdd={(dateIso) => setEditingDate(dateIso)}
             onRequestDownload={(clipId) => {
-              void props.controller.requestCloudDownload(clipId).then(refresh);
+              void props.controller.requestCloudDownload(clipId).then(refreshAfterQueue);
             }}
             onPressReconnectProvider={props.onConnectProvider}
           />
@@ -137,7 +145,7 @@ export function AppShell(props: AppShellProps) {
                     }
                   }
                 }
-                await refresh();
+                await refreshAfterQueue();
               })();
             }}
             onExport={(policy) => {
@@ -189,7 +197,7 @@ export function AppShell(props: AppShellProps) {
             });
         }}
         onRequestDownload={(clipId) => {
-          void props.controller.requestCloudDownload(clipId).then(refresh);
+          void props.controller.requestCloudDownload(clipId).then(refreshAfterQueue);
         }}
         onAddVersion={(dateIso) => {
           setSelectedDay(null);

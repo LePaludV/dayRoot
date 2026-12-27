@@ -196,8 +196,12 @@ describe('BearerAuthHttpClient, KDriveAdapter & GoogleDriveAdapter', () => {
         if (url.includes('/drive/v3/files?q=name')) {
           return jsonResponse(200, { files: [{ id: 'gd-folder', name: '1SE-Souverain' }] });
         }
+        if (url.includes('pageToken=second')) {
+          return jsonResponse(200, { files: [{ id: 'f4', name: '2026-12-24.mp4', size: '10' }] });
+        }
         if (url.includes('in+parents')) {
           return jsonResponse(200, {
+            nextPageToken: 'second',
             files: [
               { id: 'f1', name: '2026-12-22.mp4', size: '2048', sha256Checksum: 'gd-sha' },
               { id: 'f2', name: 'ignore.png', size: '100' },
@@ -225,7 +229,8 @@ describe('BearerAuthHttpClient, KDriveAdapter & GoogleDriveAdapter', () => {
     expect(folderId).toBe('gd-folder');
 
     const listed = await adapter.listClips(folderId);
-    expect(listed).toHaveLength(1);
+    expect(listed).toHaveLength(2);
+    expect(listed[1]?.fileId).toBe('f4');
     expect(listed[0]?.sha256).toBe('gd-sha');
 
     const uploaded = await adapter.uploadClip(folderId, 'file:///local.mp4', '2026-12-23.mp4');

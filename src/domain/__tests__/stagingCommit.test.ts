@@ -78,6 +78,21 @@ describe('staging -> verify -> atomic commit', () => {
     expect(dayAfterSecond?.needsSelection).toBe(true);
   });
 
+  it('accepte la sortie AAC 48 kHz de 1045 ms et refuse celle de 1280 ms mesurée sur Android', async () => {
+    const input = {
+      dateIso: assertDateIso('2026-12-23'),
+      sourceType: 'video' as const,
+      stagingUri: 'memory://staging/trim.mp4',
+    };
+    storage.seedStagingFile(input.stagingUri, makeMeta({ durationMs: 1280 }));
+    await expect(commitStagedClip(deps(), input)).rejects.toThrow('Durée du clip hors tolérance');
+    expect(await repo.listAllClips()).toHaveLength(0);
+    storage.seedStagingFile(input.stagingUri, makeMeta({ durationMs: 1045 }));
+    const result = await commitStagedClip(deps(), input);
+    expect(result.clip.durationMs).toBe(1045);
+    expect(result.clip.versionNum).toBe(1);
+  });
+
   it('refuse le commit et nettoie le staging si la vérification échoue', async () => {
     const dateIso = assertDateIso('2026-12-22');
     storage.seedStagingFile('memory://staging/bad.mp4', makeMeta({ sha256: 'wrong', durationMs: 300 }));

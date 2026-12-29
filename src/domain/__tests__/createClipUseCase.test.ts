@@ -162,4 +162,26 @@ describe('createClipFromMedia', () => {
     expect(second.createdNewVersion).toBe(true);
     expect((await repo.getDay(dateIso))?.needsSelection).toBe(true);
   });
+
+  it('borne le cadrage et permet une photo fixe sans modifier le profil suivant', async () => {
+    const deps = {
+      storage,
+      media,
+      repo,
+      clock: { now: () => 3000 },
+      idGenerator: { nextId: () => `id-${++seq}` },
+    };
+    const photo = {
+      dateIso: assertDateIso('2026-12-22'),
+      sourceType: 'photo' as const,
+      sourceUri: 'file:///camera/photo.jpg',
+    };
+    const edit = { zoom: 2, x: 2, y: -2, muted: true, animate: false };
+    await createClipFromMedia(deps, { ...photo, edit });
+    expect(media.lastProfile?.edit).toEqual({ ...edit, x: 0.5, y: -0.5 });
+    expect(media.lastProfile?.photoZoomEnd).toBe(1);
+    await createClipFromMedia(deps, photo);
+    expect(media.lastProfile?.edit).toBeUndefined();
+    expect(media.lastProfile?.photoZoomEnd).toBe(1.12);
+  });
 });

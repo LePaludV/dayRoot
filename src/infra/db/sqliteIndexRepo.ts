@@ -316,8 +316,8 @@ export class SqliteIndexRepo implements LocalIndexRepo {
     return row === null ? null : mapDay(row);
   }
 
-  async listDays(): Promise<readonly DayRecord[]> {
-    const rows = await this.driver.all<DayRow>('SELECT * FROM days ORDER BY date_iso ASC');
+  async listDays(range?: readonly [DateIso, DateIso]): Promise<readonly DayRecord[]> {
+    const rows = await this.driver.all<DayRow>(`SELECT * FROM days ${range ? 'WHERE date_iso BETWEEN ? AND ?' : ''} ORDER BY date_iso ASC`, range ?? []);
     return rows.map(mapDay);
   }
 
@@ -412,9 +412,9 @@ export class SqliteIndexRepo implements LocalIndexRepo {
     return rows.map(mapClip);
   }
 
-  async listAllClips(): Promise<readonly ClipRecord[]> {
+  async listAllClips(range?: readonly [DateIso, DateIso]): Promise<readonly ClipRecord[]> {
     const rows = await this.driver.all<ClipRow>(
-      'SELECT * FROM clips ORDER BY date_iso ASC, version_num ASC',
+      `SELECT * FROM clips ${range ? 'WHERE date_iso BETWEEN ? AND ?' : ''} ORDER BY date_iso ASC, version_num ASC`, range ?? [],
     );
     return rows.map(mapClip);
   }

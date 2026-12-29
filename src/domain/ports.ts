@@ -116,13 +116,13 @@ export interface LocalIndexRepo {
 
   upsertDay(day: DayRecord): Promise<void>;
   getDay(dateIso: DateIso): Promise<DayRecord | null>;
-  listDays(): Promise<readonly DayRecord[]>;
+  listDays(range?: readonly [DateIso, DateIso]): Promise<readonly DayRecord[]>;
   selectActiveClip(dateIso: DateIso, clipId: string, confirmedAt: number): Promise<void>;
 
   upsertClip(clip: ClipRecord): Promise<void>;
   getClipById(id: string): Promise<ClipRecord | null>;
   getClipsByDate(dateIso: DateIso): Promise<readonly ClipRecord[]>;
-  listAllClips(): Promise<readonly ClipRecord[]>;
+  listAllClips(range?: readonly [DateIso, DateIso]): Promise<readonly ClipRecord[]>;
   deleteClipRecord(clipId: string, confirmation: DeleteConfirmation): Promise<void>;
 
   applyReconciliation(days: readonly DayRecord[], clips: readonly ClipRecord[]): Promise<void>;

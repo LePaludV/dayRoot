@@ -38,6 +38,7 @@ public final class DayRootMediaModule: Module {
       let targetFps = Int32((profile["fps"] as? Int) ?? 30)
       let targetDurationSec = ((profile["durationMs"] as? Double) ?? 1000.0) / 1000.0
 
+      let edit = profile["edit"] as? [String: Any]
       let sourceUrl = Self.normalizeFileUrl(inputUri)
       let outputUrl = Self.normalizeFileUrl(outputStagingUri)
       let asset = AVURLAsset(url: sourceUrl)
@@ -69,11 +70,11 @@ public final class DayRootMediaModule: Module {
         preferredTransform: preferredTransform,
         targetSize: CGSize(width: targetWidth, height: targetHeight),
         fps: targetFps,
-        duration: range.duration
+        duration: range.duration, edit: edit
       )
 
       var hasAudioTrack = false
-      if let sourceAudio = try await asset.loadTracks(withMediaType: .audio).first,
+      if edit?["muted"] as? Bool != true, let sourceAudio = try await asset.loadTracks(withMediaType: .audio).first,
          let compAudio = composition.addMutableTrack(
            withMediaType: .audio,
            preferredTrackID: kCMPersistentTrackID_Invalid
@@ -137,7 +138,7 @@ public final class DayRootMediaModule: Module {
       let zoomEnd = (profile["photoZoomEnd"] as? Double) ?? 1.12
 
       let photoUrl = Self.normalizeFileUrl(inputUri)
-      guard let sourceImage = CIImage(contentsOf: photoUrl) else {
+      guard let sourceImage = CIImage(contentsOf: photoUrl, options: [.applyOrientationProperty: true]) else {
         throw Self.makeError(11, "Impossible de charger l'image source")
       }
 
@@ -159,7 +160,7 @@ public final class DayRootMediaModule: Module {
         fps: fps,
         durationSec: durationSec,
         zoomStart: zoomStart,
-        zoomEnd: zoomEnd
+        zoomEnd: zoomEnd, edit: profile["edit"] as? [String: Any]
       )
       try Self.writeSilentAudioFile(url: silentUrl, durationSec: durationSec)
 
@@ -231,7 +232,7 @@ public final class DayRootMediaModule: Module {
       var cursor = CMTime.zero
       for uri in uris {
         let asset = AVURLAsset(url: Self.normalizeFileUrl(uri))
-        let duration = try await asset.load(.duration)
+        let duration = CMTimeMinimum(try await asset.load(.duration), CMTime(seconds: 1, preferredTimescale: 600))
         let range = CMTimeRange(start: .zero, duration: duration)
 
         if let videoTrack = try await asset.loadTracks(withMediaType: .video).first {
@@ -266,7 +267,7 @@ public final class DayRootMediaModule: Module {
     fps: Int,
     durationSec: Double,
     zoomStart: Double,
-    zoomEnd: Double
+    zoomEnd: Double, edit: [String: Any]?
   ) throws {
     let writer = try AVAssetWriter(outputURL: outputUrl, fileType: .mp4)
     let videoSettings: [String: Any] = [
@@ -323,12 +324,12 @@ public final class DayRootMediaModule: Module {
 
       let progress = totalFrames > 1 ? Double(frameIndex) / Double(totalFrames - 1) : 0.0
       let zoom = zoomStart + (zoomEnd - zoomStart) * progress
-      let scale = baseScale * zoom
+      let scale = baseScale * zoom * (edit?["zoom"] as? Double ?? 1)
 
       let scaledWidth = Double(ciImage.extent.width) * scale
       let scaledHeight = Double(ciImage.extent.height) * scale
-      let tx = (Double(width) - scaledWidth) / 2.0 - Double(ciImage.extent.origin.x) * scale
-      let ty = (Double(height) - scaledHeight) / 2.0 - Double(ciImage.extent.origin.y) * scale
+      let tx = (Double(width) - scaledWidth) / 2.0 - Double(ciImage.extent.origin.x) * scale + Double(width) * (edit?["x"] as? Double ?? 0)
+      let ty = (Double(height) - scaledHeight) / 2.0 - Double(ciImage.extent.origin.y) * scale - Double(height) * (edit?["y"] as? Double ?? 0)
 
       let transform = CGAffineTransform(translationX: tx, y: ty)
         .scaledBy(x: scale, y: scale)
@@ -376,15 +377,15 @@ public final class DayRootMediaModule: Module {
     preferredTransform: CGAffineTransform,
     targetSize: CGSize,
     fps: Int32,
-    duration: CMTime
+    duration: CMTime, edit: [String: Any]?
   ) -> AVMutableVideoComposition {
     let orientedRect = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
     let orientedWidth = max(1.0, abs(orientedRect.width))
     let orientedHeight = max(1.0, abs(orientedRect.height))
-    let scale = min(targetSize.width / orientedWidth, targetSize.height / orientedHeight)
+    let scale = max(targetSize.width / orientedWidth, targetSize.height / orientedHeight) * CGFloat(edit?["zoom"] as? Double ?? 1)
 
-    let tx = (targetSize.width - orientedWidth * scale) / 2.0 - orientedRect.origin.x * scale
-    let ty = (targetSize.height - orientedHeight * scale) / 2.0 - orientedRect.origin.y * scale
+    let tx = (targetSize.width - orientedWidth * scale) / 2.0 - orientedRect.origin.x * scale + targetSize.width * CGFloat(edit?["x"] as? Double ?? 0)
+    let ty = (targetSize.height - orientedHeight * scale) / 2.0 - orientedRect.origin.y * scale + targetSize.height * CGFloat(edit?["y"] as? Double ?? 0)
     let finalTransform = preferredTransform
       .concatenating(CGAffineTransform(scaleX: scale, y: scale))
       .concatenating(CGAffineTransform(translationX: tx, y: ty))

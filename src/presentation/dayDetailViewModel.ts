@@ -17,6 +17,7 @@ export interface ClipVersionItemViewModel {
   readonly sourceType: SourceType;
   readonly durationMs: number;
   readonly sizeBytes: number | null;
+  readonly previewUri: string | null;
   readonly isLocal: boolean;
   readonly isRemote: boolean;
   readonly remoteProvider: CloudProviderId | null;
@@ -91,6 +92,7 @@ export function buildDayDetailViewModel(
       sourceType: clip.sourceType,
       durationMs: clip.durationMs,
       sizeBytes: clip.sizeBytes ?? clip.remoteSizeBytes,
+      previewUri: clip.isLocal ? clip.localUri : null,
       isLocal: clip.isLocal,
       isRemote: clip.isRemote,
       remoteProvider: clip.remoteProvider,

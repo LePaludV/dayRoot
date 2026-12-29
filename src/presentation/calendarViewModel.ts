@@ -19,6 +19,7 @@ export interface DayCellViewModel {
   readonly canDownloadFromCloud: boolean;
   readonly hasMetaConflict: boolean;
   readonly activeClipId: string | null;
+  readonly previewUri: string | null;
   readonly ctaLabel: string;
 }
 
@@ -147,8 +148,7 @@ export function buildMonthCalendarViewModel(
     const cursor = new Date(gridStart.getTime());
     cursor.setUTCDate(gridStart.getUTCDate() + i);
     const dateIso = toDateIso(cursor);
-    const isCurrentMonth =
-      cursor.getUTCFullYear() === year && cursor.getUTCMonth() === month - 1;
+    const isCurrentMonth = cursor.getUTCFullYear() === year && cursor.getUTCMonth() === month - 1;
     const resolution = resolveDayState(
       dateIso,
       dayByDate.get(dateIso) ?? null,
@@ -178,7 +178,9 @@ export function buildMonthCalendarViewModel(
       }
     }
 
+    const active = clipsByDate.get(dateIso)?.find((clip) => clip.id === resolution.activeClipId);
     cells.push({
+      previewUri: active?.isLocal ? active.localUri : null,
       dateIso,
       dayNumber: cursor.getUTCDate(),
       isCurrentMonth,

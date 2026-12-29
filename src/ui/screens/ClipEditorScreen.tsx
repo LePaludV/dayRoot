@@ -1,7 +1,15 @@
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import { Framing } from '../Framing.tsx';
+import { Preview, Cover } from '../Media.tsx';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { OrientationMode } from '../../domain/mediaProfile.ts';
+import {
+  DEFAULT_EDIT,
+  clampEdit,
+  type ClipEdit,
+  type OrientationMode,
+} from '../../domain/mediaProfile.ts';
 import type { DateIso, SourceType } from '../../domain/models.ts';
 import { COLORS, RADII, SPACING } from '../theme.ts';
 
@@ -20,30 +28,31 @@ export interface ClipEditorScreenProps {
   readonly dateIso: DateIso;
   readonly orientationMode: OrientationMode;
   readonly onCancel: () => void;
-  readonly onPickMedia: (sourceType: SourceType) => Promise<PickedMedia | null>;
+  readonly onPickMedia: (sourceType: SourceType, camera?: boolean) => Promise<PickedMedia | null>;
   readonly onSubmitClip: (params: {
     readonly dateIso: DateIso;
     readonly sourceType: SourceType;
     readonly sourceUri: string;
     readonly startSec: number;
+    readonly edit: ClipEdit;
   }) => Promise<void>;
 }
 
-/**
- * Écran d'édition minimal d'un clip 1 s (vidéo trim avec audio ambiant ou photo zoom/pan).
- * Aucune logique FFmpeg/AVFoundation/Media3 ici : tout passe par `onSubmitClip`.
- */
 export function ClipEditorScreen(props: ClipEditorScreenProps) {
   const [sourceType, setSourceType] = useState<SourceType>('video');
   const [source, setSource] = useState<PickedMedia | null>(null);
   const [startSec, setStartSec] = useState(0);
+  const [edit, setEdit] = useState(DEFAULT_EDIT);
   const [isSaving, setIsSaving] = useState(false);
   const maxStart = source?.durationMs ? Math.max(0, (source.durationMs - 1000) / 1000) : Infinity;
 
-  const handlePick = async (nextType: SourceType) => {
+  const handlePick = async (nextType: SourceType, camera = false) => {
     try {
-      const picked = await props.onPickMedia(nextType);
+      const picked = await props.onPickMedia(nextType, camera);
       if (!picked) return;
+      if (nextType === 'video' && picked.durationMs != null && picked.durationMs < 980)
+        throw new Error('Choisis une vidéo d’au moins une seconde.');
+      setEdit(DEFAULT_EDIT);
       setSourceType(nextType);
       setSource(picked);
       setStartSec(0);
@@ -63,6 +72,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
         sourceType,
         sourceUri: source.uri,
         startSec,
+        edit,
       });
     } catch (error) {
       showImportError(error);
@@ -71,117 +81,291 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
     }
   };
 
+  const [width, setWidth] = useState(18);
+  const move = (x: number) => {
+    if (width > 18)
+      setStartSec(
+        Math.min(maxStart, Math.max(0, Math.round(((x - 9) / (width - 18)) * maxStart * 10) / 10)),
+      );
+  };
+  const seconds = (sec: number) => sec.toFixed(2).replace('.', ',');
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Nouveau clip — {props.dateIso}</Text>
-      <Text style={styles.subtitle}>
-        Format cible :{' '}
-        {props.orientationMode === 'landscape' ? 'Paysage 1920×1080' : 'Portrait 1080×1920'} · 30
-        fps · AAC 48 kHz
+    <ScrollView contentContainerStyle={s.container}>
+      <View style={s.row}>
+        <Pressable
+          accessibilityLabel="Annuler"
+          disabled={isSaving}
+          onPress={props.onCancel}
+          style={s.back}
+        >
+          <Icon name="arrow-left" size={22} color={COLORS.textPrimary} />
+        </Pressable>
+        <Text style={s.title}>Ma seconde</Text>
+        <View style={{ width: 44 }} />
+      </View>
+      <Text style={s.sub}>
+        {new Date(`${props.dateIso}T12:00:00`).toLocaleDateString('fr-FR', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })}{' '}
+        · {props.orientationMode === 'portrait' ? 'Portrait' : 'Paysage'}
       </Text>
-
-      <View style={styles.row}>
-        <Pressable
-          disabled={isSaving}
-          style={styles.secondaryButton}
-          onPress={() => void handlePick('video')}
-        >
-          <Text style={styles.buttonText}>Choisir une vidéo</Text>
+      {!source ? (
+        <Pressable disabled={isSaving} style={s.empty} onPress={() => void handlePick('video')}>
+          <Icon name="movie-open-plus-outline" color={COLORS.accent} size={44} />
+          <Text style={s.bold}>Choisir une vidéo</Text>
+          <Text style={s.sub}>ou ajoute une photo ci-dessous</Text>
         </Pressable>
-        <Pressable
-          disabled={isSaving}
-          style={styles.secondaryButton}
-          onPress={() => void handlePick('photo')}
+      ) : (
+        <Framing
+          key={source.uri}
+          edit={edit}
+          onChange={setEdit}
+          portrait={props.orientationMode === 'portrait'}
+          animate={sourceType === 'photo' && edit.animate}
         >
-          <Text style={styles.buttonText}>Choisir une photo (zoom/pan)</Text>
-        </Pressable>
-      </View>
-
-      {source !== null ? (
-        <View style={styles.previewCard}>
-          <Text style={styles.previewLabel}>
-            Source sélectionnée (
-            {sourceType === 'video' ? 'Vidéo + audio ambiant' : 'Photo + silence 48 kHz'})
-          </Text>
-          {sourceType === 'video' ? (
-            <View style={styles.row}>
-              <Pressable
-                style={styles.stepButton}
-                disabled={isSaving || startSec <= 0}
-                onPress={() => setStartSec((prev) => Math.max(0, prev - 0.5))}
-              >
-                <Text style={styles.buttonText}>-0,5 s</Text>
-              </Pressable>
-              <Text style={styles.scrubberText}>
-                Début : {startSec.toFixed(1)} s → {(startSec + 1).toFixed(1)} s
-              </Text>
-              <Pressable
-                style={styles.stepButton}
-                disabled={isSaving || startSec >= maxStart}
-                onPress={() => setStartSec((prev) => Math.min(maxStart, prev + 0.5))}
-              >
-                <Text style={styles.buttonText}>+0,5 s</Text>
-              </Pressable>
-            </View>
+          {sourceType === 'photo' ? (
+            <Image resizeMode="cover" source={{ uri: source.uri }} style={{ flex: 1 }} />
           ) : (
-            <Text style={styles.scrubberText}>
-              Animation : aspect-fill sans déformation, zoom 1.00 → 1.12
-            </Text>
+            <Preview uri={source.uri} start={startSec} muted={edit.muted} />
           )}
-        </View>
-      ) : null}
-
-      <View style={styles.row}>
-        <Pressable disabled={isSaving} style={styles.secondaryButton} onPress={props.onCancel}>
-          <Text style={styles.buttonText}>Annuler</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.primaryButton, (source === null || isSaving) && styles.disabled]}
-          disabled={source === null || isSaving}
-          onPress={() => void handleSave()}
-        >
-          <Text style={styles.buttonText}>{isSaving ? 'Encodage…' : 'Enregistrer (1 s)'}</Text>
-        </Pressable>
+        </Framing>
+      )}
+      {!source && <Text style={s.bold}>Galerie</Text>}
+      <View style={s.row}>
+        {(['video', 'photo'] as const).map((type) => (
+          <Pressable
+            key={type}
+            disabled={isSaving}
+            style={s.source}
+            onPress={() => void handlePick(type)}
+          >
+            <Icon
+              name={type === 'video' ? 'video-outline' : 'image-outline'}
+              color={COLORS.accent}
+              size={22}
+            />
+            <Text style={s.bold}>{type === 'video' ? 'Vidéo' : 'Photo'}</Text>
+          </Pressable>
+        ))}
+        {source && (
+          <Pressable
+            accessibilityLabel="Caméra"
+            style={s.step}
+            disabled={isSaving}
+            onPress={() => void handlePick(sourceType, true)}
+          >
+            <Icon name="camera-outline" size={22} color={COLORS.accent} />
+          </Pressable>
+        )}
       </View>
-    </View>
+      {!source ? (
+        <>
+          <Text style={s.bold}>Caméra</Text>
+          <View style={s.row}>
+            {(['video', 'photo'] as const).map((type) => (
+              <Pressable
+                key={type}
+                disabled={isSaving}
+                style={s.source}
+                onPress={() => void handlePick(type, true)}
+              >
+                <Icon
+                  name={type === 'video' ? 'video-plus-outline' : 'camera-outline'}
+                  color={COLORS.accent}
+                  size={22}
+                />
+                <Text style={s.bold}>{type === 'video' ? 'Filmer' : 'Prendre une photo'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={s.row}>
+            <Pressable
+              style={s.step}
+              onPress={() => setEdit(clampEdit({ ...edit, zoom: edit.zoom - 0.25 }))}
+            >
+              <Text style={s.bold}>−</Text>
+            </Pressable>
+            <Pressable
+              accessibilityLabel="Réinitialiser le cadrage"
+              onPress={() => setEdit({ ...edit, x: 0, y: 0, zoom: 1 })}
+            >
+              <Text style={s.bold}>{seconds(edit.zoom)} ×</Text>
+            </Pressable>
+            <Pressable
+              style={s.step}
+              onPress={() => setEdit(clampEdit({ ...edit, zoom: edit.zoom + 0.25 }))}
+            >
+              <Text style={s.bold}>＋</Text>
+            </Pressable>
+            <Pressable
+              style={s.step}
+              onPress={() =>
+                setEdit(
+                  sourceType === 'video'
+                    ? { ...edit, muted: !edit.muted }
+                    : { ...edit, animate: !edit.animate },
+                )
+              }
+            >
+              <Text style={s.bold}>
+                {sourceType === 'video'
+                  ? edit.muted
+                    ? 'Son coupé'
+                    : 'Son actif'
+                  : edit.animate
+                    ? 'Animée'
+                    : 'Fixe'}
+              </Text>
+            </Pressable>
+          </View>
+          <Text style={s.sub}>Pince pour zoomer, puis glisse pour cadrer.</Text>
+        </>
+      )}
+      {source && sourceType === 'video' && (
+        <>
+          <Text style={s.sub}>Sélectionne le début de ta seconde</Text>
+          {Number.isFinite(maxStart) && maxStart > 0 && (
+            <View
+              style={{ height: 46, justifyContent: 'center' }}
+              onStartShouldSetResponder={() => !isSaving}
+              onMoveShouldSetResponder={() => !isSaving}
+              onLayout={(e) => {
+                setWidth(e.nativeEvent.layout.width);
+              }}
+              onResponderGrant={(e) => move(e.nativeEvent.locationX)}
+              onResponderMove={(e) => move(e.nativeEvent.locationX)}
+            >
+              <View
+                pointerEvents="none"
+                style={{
+                  height: 30,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                {Array.from({ length: 8 }, (_, i) => (i * maxStart) / 7).map((time) => (
+                  <View
+                    key={time}
+                    style={{
+                      flex: 1,
+                      height: 40,
+                      overflow: 'hidden',
+                      backgroundColor: COLORS.surface,
+                    }}
+                  >
+                    <Cover uri={source.uri} time={time} />
+                  </View>
+                ))}
+                <View
+                  style={{
+                    position: 'absolute',
+                    left: ((width - 18) * startSec) / maxStart,
+                    width: 18,
+                    height: 40,
+                    borderRadius: 7,
+                    backgroundColor: COLORS.accent,
+                  }}
+                />
+              </View>
+            </View>
+          )}
+          <View style={s.row}>
+            <Pressable
+              style={s.step}
+              disabled={isSaving || startSec <= 0}
+              onPress={() => setStartSec((x) => Math.max(0, x - 0.1))}
+            >
+              <Text style={s.bold}>− 0,1 s</Text>
+            </Pressable>
+            <Text style={s.bold}>
+              {seconds(startSec)} – {seconds(startSec + 1)} s
+            </Text>
+            <Pressable
+              style={s.step}
+              disabled={isSaving || startSec >= maxStart}
+              onPress={() => setStartSec((x) => Math.min(maxStart, x + 0.1))}
+            >
+              <Text style={s.bold}>+ 0,1 s</Text>
+            </Pressable>
+          </View>
+          <View style={s.row}>
+            {([-1, 1] as const).map((dir) => (
+              <Pressable
+                key={dir}
+                style={s.source}
+                disabled={isSaving}
+                onPress={() => setStartSec((x) => Math.max(0, Math.min(maxStart, x + dir / 30)))}
+              >
+                <Text style={s.bold}>{dir < 0 ? '−' : '+'} 1/30 s</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+      {source && sourceType === 'photo' && <Text style={s.sub}>1 seconde sans son</Text>}
+      <View style={{ flex: 1 }} />
+      <Pressable
+        disabled={!source || isSaving}
+        style={[s.save, (!source || isSaving) && { opacity: 0.5 }]}
+        onPress={() => void handleSave()}
+      >
+        <Text style={[s.bold, { color: 'white' }]}>
+          {isSaving ? 'Enregistrement…' : 'Garder cette seconde'}
+        </Text>
+      </Pressable>
+    </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg, padding: SPACING.lg, gap: SPACING.lg },
-  title: { color: COLORS.textPrimary, fontSize: 20, fontWeight: '700' },
-  subtitle: { color: COLORS.textSecondary, fontSize: 13 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.sm },
-  previewCard: {
+const s = StyleSheet.create({
+  container: { flexGrow: 1, padding: 18, gap: SPACING.md },
+  title: { fontSize: 21, fontWeight: '700', letterSpacing: -0.6, color: COLORS.textPrimary },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  back: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
     backgroundColor: COLORS.surface,
-    borderColor: COLORS.border,
-    borderWidth: 1,
+  },
+  empty: {
+    height: 240,
+    backgroundColor: COLORS.surface,
     borderRadius: RADII.md,
-    padding: SPACING.md,
-    gap: SPACING.sm,
+    gap: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  previewLabel: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
-  scrubberText: { color: COLORS.textSecondary, fontSize: 13 },
-  stepButton: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADII.sm,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+  sub: { textAlign: 'center', fontSize: 14, color: COLORS.textSecondary },
+  bold: { fontWeight: '600', fontSize: 15, color: COLORS.textPrimary },
+  source: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surface,
   },
-  primaryButton: {
+  step: { padding: 13, backgroundColor: COLORS.surface, borderRadius: RADII.md },
+  save: {
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: COLORS.accent,
     borderRadius: RADII.md,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
   },
-  secondaryButton: {
-    backgroundColor: COLORS.surface,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-  },
-  buttonText: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '600' },
-  disabled: { opacity: 0.45 },
 });

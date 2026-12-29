@@ -1,19 +1,19 @@
 import type { BadgeTone } from '../presentation/calendarViewModel.ts';
 
 export const COLORS = {
-  bg: '#0E1116',
-  surface: '#161B22',
-  surfaceElevated: '#1F2630',
-  border: '#2D3643',
-  textPrimary: '#F0F4F8',
-  textSecondary: '#9AA7B8',
-  accent: '#3B82F6',
+  bg: '#FAFBF8',
+  surface: '#EBF0EC',
+  surfaceElevated: '#FFFFFF',
+  border: '#DCE6DF',
+  textPrimary: '#132723',
+  textSecondary: '#576961',
+  accent: '#097564',
   accentText: '#FFFFFF',
-  success: '#10B981',
-  warning: '#F59E0B',
-  danger: '#EF4444',
-  info: '#38BDF8',
-  neutral: '#4B5563',
+  success: '#097564',
+  warning: '#92550A',
+  danger: '#BA3939',
+  info: '#176681',
+  neutral: '#556960',
 } as const;
 
 export const SPACING = {
@@ -25,15 +25,17 @@ export const SPACING = {
 } as const;
 
 export const RADII = {
-  sm: 6,
-  md: 10,
-  lg: 14,
+  sm: 9,
+  md: 16,
+  lg: 24,
 } as const;
 
-export const BADGE_TONE_COLORS: Readonly<Record<BadgeTone, { readonly bg: string; readonly fg: string }>> = {
-  neutral: { bg: '#21262D', fg: '#9AA7B8' },
-  info: { bg: '#102A43', fg: '#60A5FA' },
-  warning: { bg: '#3B2806', fg: '#FBBF24' },
-  success: { bg: '#06372A', fg: '#34D399' },
-  danger: { bg: '#3E1111', fg: '#F87171' },
+export const BADGE_TONE_COLORS: Readonly<
+  Record<BadgeTone, { readonly bg: string; readonly fg: string }>
+> = {
+  neutral: { bg: '#EBF0EC', fg: '#576961' },
+  info: { bg: '#D9EEF4', fg: '#125F73' },
+  warning: { bg: '#FFEACC', fg: '#854600' },
+  success: { bg: '#D4EFE3', fg: '#066454' },
+  danger: { bg: '#FFE4E4', fg: '#9E2020' },
 };

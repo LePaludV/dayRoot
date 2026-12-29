@@ -43,8 +43,8 @@ export async function compileDateRange(
   const policy = input.policy ?? 'strict';
 
   const [days, clips, settings] = await Promise.all([
-    deps.repo.listDays(),
-    deps.repo.listAllClips(),
+    deps.repo.listDays([input.startDate,input.endDate]),
+    deps.repo.listAllClips([input.startDate,input.endDate]),
     deps.repo.getSettings(),
   ]);
 

@@ -2,7 +2,26 @@ import { DomainError } from './models.ts';
 
 export type OrientationMode = 'portrait' | 'landscape';
 
+export interface ClipEdit {
+  readonly zoom: number;
+  /** Décalage en fractions de la largeur et de la hauteur du cadre final. */
+  readonly x: number;
+  readonly y: number;
+  readonly muted: boolean;
+  readonly animate: boolean;
+}
+
+export const DEFAULT_EDIT: ClipEdit = { zoom: 1, x: 0, y: 0, muted: false, animate: true };
+
+export function clampEdit(edit: ClipEdit): ClipEdit {
+  const zoom = Math.min(3, Math.max(1, edit.zoom));
+  const limit = (zoom - 1) / 2;
+  const clamp = (n: number) => Math.max(-limit, Math.min(limit, n));
+  return { ...edit, zoom, x: clamp(edit.x), y: clamp(edit.y) };
+}
+
 export interface VideoProfile {
+  readonly edit?: ClipEdit;
   readonly orientation: OrientationMode;
   readonly width: number;
   readonly height: number;
@@ -16,7 +35,7 @@ export interface VideoProfile {
   readonly compilationAudioBitrateKbps: 192;
   readonly durationMs: 1000;
   readonly photoZoomStart: 1.0;
-  readonly photoZoomEnd: 1.12;
+  readonly photoZoomEnd: number;
   readonly faststart: true;
 }
 
@@ -110,10 +129,7 @@ export function computeCenteredAspectFillCrop(
 /**
  * Calcule le facteur de zoom linéaire à une frame donnée (d'après la spec : 1.00 -> 1.12).
  */
-export function computePhotoZoomFactor(
-  frameIndex: number,
-  profile: VideoProfile,
-): number {
+export function computePhotoZoomFactor(frameIndex: number, profile: VideoProfile): number {
   const totalFrames = Math.max(1, Math.round((profile.durationMs / 1000) * profile.fps));
   const maxIndex = Math.max(1, totalFrames - 1);
   const clamped = Math.min(maxIndex, Math.max(0, frameIndex));

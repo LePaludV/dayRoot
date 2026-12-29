@@ -1,18 +1,13 @@
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { assertDateIso } from '../domain/filename.ts';
 import type { CloudProviderId, DateIso, SourceType } from '../domain/models.ts';
-import {
-  shiftYearMonth,
-  type MonthCalendarViewModel,
-} from '../presentation/calendarViewModel.ts';
+import { shiftYearMonth, type MonthCalendarViewModel } from '../presentation/calendarViewModel.ts';
 import type { CompilationPreflightViewModel } from '../presentation/compilationViewModel.ts';
 import type { DayDetailViewModel } from '../presentation/dayDetailViewModel.ts';
-import type {
-  JournalController,
-  SyncStatusSummary,
-} from '../presentation/journalController.ts';
+import type { JournalController, SyncStatusSummary } from '../presentation/journalController.ts';
 import type { SettingsViewModel } from '../presentation/settingsViewModel.ts';
 import { CalendarScreen } from './screens/CalendarScreen.tsx';
 import { ClipEditorScreen, type PickedMedia } from './screens/ClipEditorScreen.tsx';
@@ -21,6 +16,10 @@ import { DayDetailModal } from './screens/DayDetailModal.tsx';
 import { SettingsScreen } from './screens/SettingsScreen.tsx';
 import { COLORS, SPACING } from './theme.ts';
 
+function report(error: unknown) {
+  Alert.alert('Day Root', error instanceof Error ? error.message : 'Opération impossible.');
+}
+
 type ActiveTab = 'calendar' | 'compile' | 'settings';
 
 export interface AppShellProps {
@@ -28,7 +27,7 @@ export interface AppShellProps {
   readonly onJobsQueued: () => void;
   readonly controller: JournalController;
   readonly todayIso: DateIso;
-  readonly onPickMedia: (sourceType: SourceType) => Promise<PickedMedia | null>;
+  readonly onPickMedia: (sourceType: SourceType, camera?: boolean) => Promise<PickedMedia | null>;
   readonly onSelectRootFolder: () => void;
   readonly onConnectProvider: (provider: CloudProviderId) => void;
   readonly onShareCompilation: (stagingUri: string, filename: string) => void;
@@ -67,6 +66,10 @@ export function AppShell(props: AppShellProps) {
     `${yearMonth.year}-${String(yearMonth.month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
   );
 
+  const [customRange, setRange] = useState<readonly [DateIso, DateIso] | null>(null);
+  const [start, end] = customRange ?? [monthStart, monthEnd];
+  const [film, setFilm] = useState<{ uri: string; filename: string } | null>(null);
+  const [retry, setRetry] = useState(0);
   const refresh = useCallback(async () => {
     const [nextCalendar, nextSync, nextSettings] = await Promise.all([
       props.controller.loadMonth(yearMonth.year, yearMonth.month, props.todayIso),
@@ -80,8 +83,27 @@ export function AppShell(props: AppShellProps) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: la révision signale une écriture SQLite externe à cet écran.
   useEffect(() => {
-    void refresh();
+    void refresh().catch(report);
   }, [refresh, props.revision]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: vérification manuelle du film
+  useEffect(() => {
+    if (!calendarModel || tab !== 'compile') return;
+    let current = true;
+    setPreflightModel(null);
+    setFilm(null);
+    void props.controller
+      .runCompilationPreflight(start, end)
+      .then((next) => {
+        if (current) setPreflightModel(next);
+      })
+      .catch((error) => {
+        if (current) report(error);
+      });
+    return () => {
+      current = false;
+    };
+  }, [tab, props.controller, start, end, calendarModel, retry]);
 
   const refreshAfterQueue = async () => {
     props.onJobsQueued();
@@ -117,24 +139,36 @@ export function AppShell(props: AppShellProps) {
               void props.controller.openDay(dateIso).then(setSelectedDay);
             }}
             onPressQuickAdd={(dateIso) => setEditingDate(dateIso)}
-            onRequestDownload={(clipId) => {
-              void props.controller.requestCloudDownload(clipId).then(refreshAfterQueue);
+            onFilm={() => {
+              setRange(null);
+              setTab('compile');
             }}
+            onJump={(date) =>
+              setYearMonth({ year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) })
+            }
+            todayIso={props.todayIso}
+            onSettings={() => setTab('settings')}
             onPressReconnectProvider={props.onConnectProvider}
           />
         ) : null}
 
         {tab === 'compile' ? (
           <CompilationScreen
-            model={preflightModel}
-            startDate={monthStart}
-            endDate={monthEnd}
-            isExporting={isExporting}
-            onRunPreflight={() => {
-              void props.controller
-                .runCompilationPreflight(monthStart, monthEnd)
-                .then(setPreflightModel);
+            range={[start, end]}
+            monthRange={[monthStart, monthEnd]}
+            onRange={(range) => {
+              setFilm(null);
+              setPreflightModel(null);
+              setRange(range);
+              setRetry((n) => n + 1);
             }}
+            model={preflightModel}
+            isExporting={isExporting}
+            film={film?.uri ?? null}
+            onShare={() => {
+              if (film) props.onShareCompilation(film.uri, film.filename);
+            }}
+            onRunPreflight={() => setRetry((n) => n + 1)}
             onDownloadMissing={(dates) => {
               void (async () => {
                 for (const dateIso of dates) {
@@ -146,15 +180,16 @@ export function AppShell(props: AppShellProps) {
                   }
                 }
                 await refreshAfterQueue();
-              })();
+              })().catch(report);
             }}
             onExport={(policy) => {
               setIsExporting(true);
               void props.controller
-                .runCompilation(monthStart, monthEnd, policy)
+                .runCompilation(start, end, policy)
                 .then((result) => {
-                  props.onShareCompilation(result.outputStagingUri, result.outputFilename);
+                  setFilm({ uri: result.outputStagingUri, filename: result.outputFilename });
                 })
+                .catch(report)
                 .finally(() => setIsExporting(false));
             }}
           />
@@ -173,28 +208,44 @@ export function AppShell(props: AppShellProps) {
       </View>
 
       <View style={styles.tabBar}>
-        <Pressable style={styles.tabItem} onPress={() => setTab('calendar')}>
-          <Text style={tab === 'calendar' ? styles.tabTextActive : styles.tabText}>Journal</Text>
-        </Pressable>
-        <Pressable style={styles.tabItem} onPress={() => setTab('compile')}>
-          <Text style={tab === 'compile' ? styles.tabTextActive : styles.tabText}>Compiler</Text>
-        </Pressable>
-        <Pressable style={styles.tabItem} onPress={() => setTab('settings')}>
-          <Text style={tab === 'settings' ? styles.tabTextActive : styles.tabText}>Réglages</Text>
-        </Pressable>
+        {(
+          [
+            ['calendar', 'calendar-month-outline', 'Journal'],
+            ['compile', 'movie-open-outline', 'Film'],
+            ['settings', 'tune-variant', 'Réglages'],
+          ] as const
+        ).map(([key, icon, label]) => (
+          <Pressable
+            key={key}
+            disabled={isExporting}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === key }}
+            style={styles.tabItem}
+            onPress={() => {
+              if (key === 'compile' && tab !== 'compile') setRange(null);
+              setTab(key);
+            }}
+          >
+            <Icon
+              name={icon}
+              size={23}
+              color={tab === key ? COLORS.accent : COLORS.textSecondary}
+            />
+            <Text style={tab === key ? styles.tabTextActive : styles.tabText}>{label}</Text>
+          </Pressable>
+        ))}
       </View>
 
       <DayDetailModal
+        key={selectedDay?.dateIso ?? 'closed'}
         visible={selectedDay !== null}
         model={selectedDay}
         onClose={() => setSelectedDay(null)}
         onSelectActive={(dateIso, clipId) => {
-          void props.controller
-            .selectActiveClip(dateIso, clipId)
-            .then((nextDetail) => {
-              setSelectedDay(nextDetail);
-              return refresh();
-            });
+          void props.controller.selectActiveClip(dateIso, clipId).then((nextDetail) => {
+            setSelectedDay(nextDetail);
+            return refresh();
+          });
         }}
         onRequestDownload={(clipId) => {
           void props.controller.requestCloudDownload(clipId).then(refreshAfterQueue);
@@ -226,12 +277,12 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.bg,
     borderColor: COLORS.border,
-    borderWidth: 1,
+    borderTopWidth: 1,
     paddingVertical: SPACING.sm,
   },
-  tabItem: { flex: 1, alignItems: 'center', paddingVertical: SPACING.xs },
+  tabItem: { flex: 1, gap: 4, alignItems: 'center', paddingVertical: SPACING.xs },
   tabText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '600' },
   tabTextActive: { color: COLORS.accent, fontSize: 13, fontWeight: '700' },
 });

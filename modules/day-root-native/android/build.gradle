@@ -4,14 +4,15 @@ plugins {
 }
 
 group = 'com.souverain.dayroot'
-version = '0.1.0'
+version = '0.2.0'
 
 android {
   namespace 'com.souverain.dayroot.nativebridge'
 }
 
 dependencies {
-  def media3Version = "1.5.1"
+  // Keep in sync with expo-video to avoid runtime linkage errors.
+  def media3Version = "1.9.1"
   implementation "androidx.media3:media3-transformer:${media3Version}"
   implementation "androidx.media3:media3-effect:${media3Version}"
   implementation "androidx.media3:media3-common:${media3Version}"

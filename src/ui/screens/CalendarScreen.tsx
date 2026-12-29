@@ -1,187 +1,289 @@
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import { useState } from 'react';
+import { DateSelector } from '../DateSelector.tsx';
+import { Cover } from '../Media.tsx';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { CloudProviderId, DateIso } from '../../domain/models.ts';
 import type { MonthCalendarViewModel } from '../../presentation/calendarViewModel.ts';
 import type { SyncStatusSummary } from '../../presentation/journalController.ts';
-import { BADGE_TONE_COLORS, COLORS, RADII, SPACING } from '../theme.ts';
+import { COLORS, RADII, SPACING } from '../theme.ts';
 
 export interface CalendarScreenProps {
   readonly model: MonthCalendarViewModel;
   readonly syncSummary: SyncStatusSummary;
+  readonly todayIso: DateIso;
+  readonly onJump: (date: DateIso) => void;
   readonly onPrevMonth: () => void;
   readonly onNextMonth: () => void;
   readonly onPressDay: (dateIso: DateIso) => void;
   readonly onPressQuickAdd: (dateIso: DateIso) => void;
-  readonly onRequestDownload: (clipId: string) => void;
+  readonly onFilm: () => void;
+  readonly onSettings: () => void;
   readonly onPressReconnectProvider: (provider: CloudProviderId) => void;
 }
 
 export function CalendarScreen(props: CalendarScreenProps) {
+  const [jump, setJump] = useState(false);
   const { model, syncSummary } = props;
 
+  const current = model.cells.filter((c) => c.isCurrentMonth);
+  const today = current.find((c) => c.isToday);
+  const featured = today ?? current.filter((c) => c.clipCount).at(-1);
+  const filled = model.stats.filledDays;
+  const open = (cell: (typeof current)[number]) =>
+    cell.clipCount ? props.onPressDay(cell.dateIso) : props.onPressQuickAdd(cell.dateIso);
+  const pending = syncSummary.queuedCount + syncSummary.retryCount;
+  const issues = syncSummary.failedCount + syncSummary.authRequiredProviders.length;
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {syncSummary.authRequiredProviders.length > 0 ? (
-        <View style={styles.alertBanner}>
-          <Text style={styles.alertTitle}>Authentification cloud requise</Text>
-          <View style={styles.alertActions}>
-            {syncSummary.authRequiredProviders.map((provider) => (
-              <Pressable
-                key={provider}
-                style={styles.alertButton}
-                onPress={() => props.onPressReconnectProvider(provider)}
-              >
-                <Text style={styles.alertButtonText}>
-                  Reconnecter {provider === 'kdrive' ? 'kDrive' : 'Google Drive'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={s.content}>
+        <View style={s.row}>
+          <Icon name="sprout-outline" size={27} color={COLORS.accent} />
+          <Text style={s.brand}>Day Root</Text>
+          <Pressable
+            accessibilityLabel="Réglages de synchronisation"
+            onPress={props.onSettings}
+            style={s.pill}
+          >
+            <Icon
+              name={
+                issues ? 'cloud-alert-outline' : pending ? 'cloud-sync-outline' : 'cloud-outline'
+              }
+              size={22}
+              color={issues ? COLORS.danger : COLORS.textPrimary}
+            />
+          </Pressable>
         </View>
-      ) : null}
-
-      <View style={styles.header}>
-        <Pressable style={styles.navButton} onPress={props.onPrevMonth} accessibilityLabel="Mois précédent">
-          <Text style={styles.navButtonText}>‹</Text>
-        </Pressable>
-        <View style={styles.titleBlock}>
-          <Text style={styles.monthTitle}>{model.monthLabel}</Text>
-          <Text style={styles.monthSubtitle}>
-            {model.stats.filledDays} jour(s) · {model.stats.cloudOnlyDays} cloud ·{' '}
-            {model.stats.unresolvedDays} à choisir
+        {syncSummary.authRequiredProviders.map((id) => (
+          <Pressable key={id} onPress={() => props.onPressReconnectProvider(id)}>
+            <Text style={{ color: COLORS.warning }}>
+              Reconnecter {id === 'kdrive' ? 'kDrive' : 'Google Drive'} →
+            </Text>
+          </Pressable>
+        ))}
+        <View style={s.row}>
+          <Pressable
+            accessibilityLabel="Changer de mois"
+            style={{ flex: 1 }}
+            onPress={() => setJump(true)}
+          >
+            <Text style={s.title}>
+              {model.monthLabel} <Icon name="chevron-down" size={18} />
+            </Text>
+          </Pressable>
+          {jump && (
+            <DateSelector
+              title="Aller au mois"
+              monthOnly
+              value={current[0]?.dateIso ?? props.todayIso}
+              onClose={() => setJump(false)}
+              onChoose={(date) => {
+                setJump(false);
+                props.onJump(date);
+              }}
+            />
+          )}
+          <Pressable onPress={props.onFilm} style={s.pill} accessibilityLabel="Film du mois">
+            <Icon name="movie-open-outline" size={19} color={COLORS.textPrimary} />
+            <Text style={s.bold}>{filled} s</Text>
+          </Pressable>
+        </View>
+        <View style={s.row}>
+          <Text style={[s.sub, { flex: 1 }]}>
+            {filled} {filled === 1 ? 'jour filmé' : 'jours filmés'} sur{' '}
+            {Math.max(filled, today?.dayNumber ?? current.length)}
           </Text>
+          <Pressable
+            accessibilityLabel="Mois précédent"
+            style={s.arrow}
+            onPress={props.onPrevMonth}
+          >
+            <Icon name="chevron-left" color={COLORS.textPrimary} size={24} />
+          </Pressable>
+          <Pressable accessibilityLabel="Mois suivant" style={s.arrow} onPress={props.onNextMonth}>
+            <Icon name="chevron-right" color={COLORS.textPrimary} size={24} />
+          </Pressable>
         </View>
-        <Pressable style={styles.navButton} onPress={props.onNextMonth} accessibilityLabel="Mois suivant">
-          <Text style={styles.navButtonText}>›</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.weekdaysRow}>
-        {model.weekdayLabels.map((label) => (
-          <View key={label} style={styles.weekdayCell}>
-            <Text style={styles.weekdayText}>{label}</Text>
+        <View style={s.week}>
+          {model.weekdayLabels.map((l) => (
+            <Text key={l} style={s.weekday}>
+              {l[0]}
+            </Text>
+          ))}
+        </View>
+        {Array.from({ length: model.cells.length / 7 }, (_, week) =>
+          model.cells.slice(week * 7, week * 7 + 7),
+        ).map((row) => (
+          <View style={s.week} key={row[0]?.dateIso}>
+            {row.map((cell) => {
+              if (!cell.isCurrentMonth) return <View key={cell.dateIso} style={{ flex: 1 }} />;
+              const icon = (
+                {
+                  SYNCED: 'check',
+                  MULTI_VERSION: 'layers-outline',
+                  LOCAL_ONLY: 'cellphone',
+                  CLOUD_ONLY: 'cloud-download-outline',
+                  CONFLICT_META: 'alert-circle',
+                  EMPTY: null,
+                } as const
+              )[cell.badgeState];
+              return (
+                <Pressable
+                  key={cell.dateIso}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${cell.dateIso}, ${cell.badgeLabel}, ${cell.ctaLabel}`}
+                  style={[s.day, cell.isToday && s.today]}
+                  onPress={() => open(cell)}
+                >
+                  {icon ? (
+                    <View style={s.tile}>
+                      {cell.previewUri && <Cover key={cell.previewUri} uri={cell.previewUri} />}
+                      <View style={s.overlay}>
+                        <Icon
+                          name={icon}
+                          color={cell.needsSelection || cell.hasMetaConflict ? '#ffda88' : 'white'}
+                          size={14}
+                          style={{ alignSelf: 'flex-end' }}
+                        />
+                        <Text style={{ fontWeight: '700', color: 'white', fontSize: 13 }}>
+                          {cell.dayNumber}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <Text style={s.bold}>{cell.dayNumber}</Text>
+                  )}
+                </Pressable>
+              );
+            })}
           </View>
         ))}
-      </View>
-
-      <View style={styles.grid}>
-        {model.cells.map((cell) => {
-          const tone = BADGE_TONE_COLORS[cell.badgeTone];
-          return (
-            <Pressable
-              key={cell.dateIso}
-              style={[
-                styles.dayCell,
-                !cell.isCurrentMonth && styles.dayCellMuted,
-                cell.isToday && styles.dayCellToday,
-              ]}
-              onPress={() => {
-                if (cell.badgeState === 'EMPTY') {
-                  props.onPressQuickAdd(cell.dateIso);
-                } else {
-                  props.onPressDay(cell.dateIso);
-                }
-              }}
-            >
-              <Text style={styles.dayNumber}>{cell.dayNumber}</Text>
-              <View style={[styles.badge, { backgroundColor: tone.bg }]}>
-                <Text style={[styles.badgeText, { color: tone.fg }]} numberOfLines={1}>
-                  {cell.badgeState === 'EMPTY' ? '+' : cell.badgeLabel}
-                </Text>
-              </View>
-              {cell.canDownloadFromCloud && cell.activeClipId !== null ? (
-                <Pressable
-                  style={styles.downloadChip}
-                  onPress={() => props.onRequestDownload(cell.activeClipId ?? '')}
-                >
-                  <Text style={styles.downloadChipText}>Télécharger</Text>
-                </Pressable>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={styles.syncFooter}>
-        <Text style={styles.syncFooterText}>
-          Queue sync : {syncSummary.queuedCount} en attente · {syncSummary.retryCount} retry ·{' '}
-          {syncSummary.failedCount} échec(s)
-        </Text>
-      </View>
-    </ScrollView>
+        {!today && (
+          <Pressable
+            onPress={() => props.onJump(props.todayIso)}
+            style={[s.pill, { alignSelf: 'center', marginTop: 16 }]}
+          >
+            <Text style={s.bold}>Revenir à aujourd’hui</Text>
+          </Pressable>
+        )}
+        {featured && (
+          <Pressable style={[s.row, { marginTop: 20 }]} onPress={() => open(featured)}>
+            <View style={s.thumb}>
+              <Icon
+                name={featured.clipCount ? 'movie-outline' : 'plus'}
+                size={24}
+                color={COLORS.accent}
+              />
+              {featured.previewUri && <Cover key={featured.previewUri} uri={featured.previewUri} />}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bold}>{featured.isToday ? 'Aujourd’hui' : 'Dernier souvenir'}</Text>
+              <Text style={s.sub}>
+                {featured.dayNumber} {model.monthLabel.split(' ')[0]?.toLowerCase()} ·{' '}
+                {featured.clipCount > 1
+                  ? `${featured.clipCount} versions`
+                  : featured.clipCount
+                    ? featured.badgeLabel
+                    : 'Ajouter un souvenir'}
+              </Text>
+            </View>
+            <Icon name="chevron-right" size={21} color={COLORS.textSecondary} />
+          </Pressable>
+        )}
+        {pending + syncSummary.failedCount > 0 && (
+          <Text style={[s.sub, { marginTop: 18 }]}>
+            Synchronisation · {pending} en attente · {syncSummary.failedCount} en échec
+          </Text>
+        )}
+      </ScrollView>
+      {today && (
+        <Pressable onPress={() => props.onPressQuickAdd(today.dateIso)} style={s.add}>
+          <Icon name="plus" size={21} color="white" />
+          <Text style={{ fontSize: 16, fontWeight: '600', color: 'white' }}>
+            Ajouter une seconde
+          </Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: SPACING.md, gap: SPACING.md },
-  alertBanner: {
-    backgroundColor: '#3B2806',
-    borderColor: COLORS.warning,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    gap: SPACING.sm,
+const s = StyleSheet.create({
+  content: { padding: SPACING.lg, paddingBottom: 24 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brand: {
+    fontSize: 21,
+    letterSpacing: -0.7,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    flex: 1,
   },
-  alertTitle: { color: '#FDE68A', fontSize: 13, fontWeight: '600' },
-  alertActions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
-  alertButton: {
-    backgroundColor: COLORS.warning,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    borderRadius: RADII.sm,
+  title: {
+    fontSize: 31,
+    fontWeight: '700',
+    letterSpacing: -1.3,
+    color: COLORS.textPrimary,
+    flex: 1,
+    marginTop: 18,
+    marginBottom: 6,
   },
-  alertButtonText: { color: '#111827', fontSize: 12, fontWeight: '600' },
-  header: {
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  navButton: {
+    gap: 6,
+    paddingHorizontal: 11,
+    minHeight: 42,
     backgroundColor: COLORS.surface,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.sm,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    borderRadius: 30,
   },
-  navButtonText: { color: COLORS.textPrimary, fontSize: 20, fontWeight: '600' },
-  titleBlock: { alignItems: 'center' },
-  monthTitle: { color: COLORS.textPrimary, fontSize: 18, fontWeight: '700' },
-  monthSubtitle: { color: COLORS.textSecondary, fontSize: 12 },
-  weekdaysRow: { flexDirection: 'row' },
-  weekdayCell: { width: '14.28%', alignItems: 'center', paddingVertical: SPACING.xs },
-  weekdayText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  dayCell: {
-    width: '14.28%',
-    minHeight: 74,
-    padding: SPACING.xs,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+  arrow: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center' },
+  bold: { fontSize: 14, fontWeight: '600', color: COLORS.textPrimary },
+  sub: { fontSize: 13, color: COLORS.textSecondary, marginTop: 3 },
+  week: { flexDirection: 'row', gap: 5, marginTop: 5 },
+  weekday: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    fontWeight: '600',
+    marginVertical: 5,
+  },
+  day: {
+    flex: 1,
+    aspectRatio: 0.84,
+    minHeight: 46,
     backgroundColor: COLORS.surface,
-    gap: SPACING.xs,
-  },
-  dayCellMuted: { opacity: 0.45 },
-  dayCellToday: { borderColor: COLORS.accent },
-  dayNumber: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '600' },
-  badge: {
     borderRadius: RADII.sm,
-    paddingHorizontal: SPACING.xs,
-    paddingVertical: 2,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  badgeText: { fontSize: 10, fontWeight: '600' },
-  downloadChip: {
+  today: { outlineWidth: 2, outlineOffset: 1, outlineColor: COLORS.accent },
+  tile: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#487e70',
+    borderRadius: RADII.sm,
+    overflow: 'hidden',
+  },
+  overlay: { flex: 1, backgroundColor: '#081a1844', padding: 4, justifyContent: 'space-between' },
+  thumb: {
+    width: 60,
+    height: 54,
+    backgroundColor: COLORS.surface,
+    borderRadius: 11,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
+  },
+  add: {
+    margin: 16,
+    marginTop: 8,
+    borderRadius: 16,
     backgroundColor: COLORS.accent,
-    borderRadius: RADII.sm,
-    paddingVertical: 2,
+    minHeight: 52,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
-  downloadChipText: { color: COLORS.accentText, fontSize: 9, fontWeight: '600' },
-  syncFooter: {
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
-  },
-  syncFooterText: { color: COLORS.textSecondary, fontSize: 12 },
 });

@@ -1,5 +1,5 @@
 import { assertDateIso } from './filename.ts';
-import { getVideoProfile, type OrientationMode } from './mediaProfile.ts';
+import { getVideoProfile, clampEdit, type ClipEdit, type OrientationMode } from './mediaProfile.ts';
 import type {
   ClipMediaMetadata,
   ClipRecord,
@@ -7,16 +7,11 @@ import type {
   SourceType,
   SyncJobRecord,
 } from './models.ts';
-import type {
-  Clock,
-  IdGenerator,
-  LocalIndexRepo,
-  MediaPipeline,
-  StorageAdapter,
-} from './ports.ts';
+import type { Clock, IdGenerator, LocalIndexRepo, MediaPipeline, StorageAdapter } from './ports.ts';
 import { commitStagedClip } from './stagingCommit.ts';
 
 export interface CreateClipInput {
+  readonly edit?: ClipEdit;
   readonly dateIso: DateIso;
   readonly sourceType: SourceType;
   readonly sourceUri: string;
@@ -56,7 +51,14 @@ export async function createClipFromMedia(
 
   const settings = await deps.repo.getSettings();
   const orientation = input.orientationOverride ?? settings?.orientationMode ?? 'portrait';
-  const profile = getVideoProfile(orientation);
+  const base = getVideoProfile(orientation);
+  const profile = input.edit
+    ? {
+        ...base,
+        edit: clampEdit(input.edit),
+        photoZoomEnd: input.edit.animate ? base.photoZoomEnd : 1,
+      }
+    : base;
 
   const stagingDir = await deps.storage.getStagingDir();
   const jobToken = deps.idGenerator.nextId();

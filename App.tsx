@@ -1,3 +1,4 @@
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { File } from 'expo-file-system';
@@ -14,7 +15,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import * as SQLite from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
 
 import { bootstrapApp, type BootstrappedApp } from './src/app/bootstrap.ts';
 import { assertDateIso } from './src/domain/filename.ts';
@@ -71,6 +72,17 @@ function showError(error: unknown) {
 type StorageModule = DayRootStorageNativeModule & RootFolderPickerNative;
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
+        <StatusBar barStyle="dark-content" />
+        <Journal />
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+function Journal() {
   const storageModule = requireOptionalNativeModule<StorageModule>('DayRootStorage');
   const mediaModule = requireOptionalNativeModule<DayRootMediaNativeModule>('DayRootMedia');
   if (!storageModule || !mediaModule) {
@@ -101,6 +113,20 @@ function JournalApp({
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [database] = useState(() => SQLite.openDatabaseAsync('dayroot.db'));
+
+  // Le lecteur et les vignettes iOS lisent les fichiers après la fin du scan.
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !runtime || !rootRef) return;
+    const access = storageModule.beginScopedAccess(rootRef).catch((error) => {
+      showError(error);
+      return null;
+    });
+    return () => {
+      void access
+        .then((token) => (token === null ? undefined : storageModule.endScopedAccess(token)))
+        .catch(showError);
+    };
+  }, [runtime, rootRef, storageModule]);
 
   const runSync = useCallback(async (app: BootstrappedApp) => {
     await app.syncWorker.waitForIdle();
@@ -227,8 +253,14 @@ function JournalApp({
     await SecureStore.setItemAsync(ROOT_REF_STORAGE_KEY, ref);
   };
 
-  const handlePickMedia = async (sourceType: SourceType) => {
-    const result = await ImagePicker.launchImageLibraryAsync({
+  const handlePickMedia = async (sourceType: SourceType, camera = false) => {
+    if (camera) {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted)
+        throw new Error('Autorise la caméra dans les réglages du téléphone.');
+    }
+    const launch = camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+    const result = await launch({
       mediaTypes: sourceType === 'photo' ? 'images' : 'videos',
       quality: 1,
     });
@@ -277,12 +309,12 @@ function JournalApp({
 
   const handleShareCompilation = (stagingUri: string, filename: string) => {
     void (async () => {
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(toExpoUri(stagingUri), {
-          mimeType: 'video/mp4',
-          dialogTitle: filename,
-        });
-      }
+      if (!(await Sharing.isAvailableAsync()))
+        throw new Error('Partage indisponible sur cet appareil.');
+      await Sharing.shareAsync(toExpoUri(stagingUri), {
+        mimeType: 'video/mp4',
+        dialogTitle: filename,
+      });
     })().catch(showError);
   };
 

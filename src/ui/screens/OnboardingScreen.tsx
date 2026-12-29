@@ -21,18 +21,16 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>1SE Souverain</Text>
+      <Text style={styles.title}>Day Root</Text>
       <Text style={styles.subtitle}>
-        Journal vidéo quotidien d’une seconde, stocké dans ton dossier local avec versioning sans perte.
+        Une seconde par jour. Tes souvenirs restent dans le dossier de ton choix.
       </Text>
 
       <View style={styles.card}>
         <Text style={styles.stepTitle}>1. Choisis ton dossier local</Text>
-        <Text style={styles.stepHint}>
-          {props.rootFolderLabel ?? 'Aucun dossier sélectionné (Android SAF / iOS Files)'}
-        </Text>
+        <Text style={styles.stepHint}>{props.rootFolderLabel ?? 'Aucun dossier sélectionné'}</Text>
         <Pressable style={styles.primaryButton} onPress={props.onPickRootFolder}>
-          <Text style={styles.buttonText}>
+          <Text style={[styles.buttonText, { color: COLORS.accentText }]}>
             {props.rootFolderLabel !== null ? 'Modifier le dossier' : 'Sélectionner un dossier'}
           </Text>
         </Pressable>
@@ -40,9 +38,7 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
 
       <View style={styles.card}>
         <Text style={styles.stepTitle}>2. Orientation du journal</Text>
-        <Text style={styles.stepHint}>
-          Tous les clips et compilations seront normalisés à ce format (30 fps, AAC 48 kHz).
-        </Text>
+        <Text style={styles.stepHint}>Ce format sera utilisé pour tes clips et tes films.</Text>
         <View style={styles.row}>
           <Pressable
             style={[
@@ -66,24 +62,18 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.stepTitle}>3. Cloud API (optionnel)</Text>
+        <Text style={styles.stepTitle}>3. Sauvegarde en ligne (facultative)</Text>
         <Text style={styles.stepHint}>
-          Priorité kDrive, fallback Google Drive (scope minimal drive.file). Tokens stockés dans Keychain/Keystore.
+          Si tu connectes les deux services, kDrive sera utilisé en priorité.
         </Text>
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => props.onConnectProvider('kdrive')}
-        >
+        <Pressable style={styles.secondaryButton} onPress={() => props.onConnectProvider('kdrive')}>
           <Text style={styles.buttonText}>
-            {kdriveConnected ? 'kDrive connecté ✓' : 'Connecter kDrive (priorité 1)'}
+            {kdriveConnected ? 'kDrive connecté ✓' : 'Connecter kDrive'}
           </Text>
         </Pressable>
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => props.onConnectProvider('gdrive')}
-        >
+        <Pressable style={styles.secondaryButton} onPress={() => props.onConnectProvider('gdrive')}>
           <Text style={styles.buttonText}>
-            {gdriveConnected ? 'Google Drive connecté ✓' : 'Connecter Google Drive (fallback)'}
+            {gdriveConnected ? 'Google Drive connecté ✓' : 'Connecter Google Drive'}
           </Text>
         </Pressable>
       </View>
@@ -93,7 +83,7 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
         disabled={!canContinue}
         onPress={props.onComplete}
       >
-        <Text style={styles.buttonText}>Lancer le premier scan & ouvrir le journal</Text>
+        <Text style={[styles.buttonText, { color: COLORS.accentText }]}>Ouvrir le journal</Text>
       </Pressable>
     </ScrollView>
   );
@@ -102,7 +92,7 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: SPACING.lg, gap: SPACING.md },
-  title: { color: COLORS.textPrimary, fontSize: 26, fontWeight: '700' },
+  title: { color: COLORS.textPrimary, fontSize: 32, fontWeight: '700' },
   subtitle: { color: COLORS.textSecondary, fontSize: 14 },
   card: {
     backgroundColor: COLORS.surface,
@@ -121,10 +111,10 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderWidth: 1,
     borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
+    paddingVertical: SPACING.md,
     backgroundColor: COLORS.surfaceElevated,
   },
-  optionActive: { borderColor: COLORS.accent, backgroundColor: '#102A43' },
+  optionActive: { borderColor: COLORS.accent, backgroundColor: '#D4EFE3' },
   primaryButton: {
     backgroundColor: COLORS.accent,
     borderRadius: RADII.md,
@@ -136,7 +126,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderWidth: 1,
     borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
+    paddingVertical: SPACING.md,
     alignItems: 'center',
   },
   buttonText: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '600' },

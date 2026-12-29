@@ -2,6 +2,7 @@ import type { CompilationPreflightResult } from '../domain/dayState.ts';
 import type { DateIso } from '../domain/models.ts';
 
 export interface CompilationPreflightViewModel {
+  readonly covers: readonly string[];
   readonly startDate: DateIso;
   readonly endDate: DateIso;
   readonly readyLocalCount: number;
@@ -34,6 +35,7 @@ export function buildCompilationPreflightViewModel(
   }
 
   return {
+    covers: preflight.readyLocalClips.slice(-4).flatMap(c=>c.localUri?[c.localUri]:[]),
     startDate: preflight.startDate,
     endDate: preflight.endDate,
     readyLocalCount,
@@ -45,4 +47,14 @@ export function buildCompilationPreflightViewModel(
     canExcludeCloudAndExport,
     summaryMessage,
   };
+}
+
+// Les dates ISO canoniques se trient dans l’ordre chronologique.
+export function changeFilmDate(
+  range: readonly [DateIso, DateIso],
+  endpoint: 0 | 1,
+  value: DateIso,
+): readonly [DateIso, DateIso] {
+  if (endpoint === 0) return value.localeCompare(range[1]) > 0 ? [value, value] : [value, range[1]];
+  return value.localeCompare(range[0]) < 0 ? [value, value] : [range[0], value];
 }

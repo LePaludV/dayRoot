@@ -1,5 +1,5 @@
 /**
- * Squelette de configuration Expo custom dev build pour « 1SE Souverain ».
+ * Configuration du client de développement Expo de Day Root.
  *
  * Décisions validées (v1.1) :
  * - Base locale : `expo-sqlite` (via `ExpoSqlDriver`).
@@ -22,14 +22,15 @@ export interface AppConfigManifest {
   };
   readonly android: {
     readonly package: string;
+    readonly versionCode: number;
     readonly permissions: readonly string[];
   };
 }
 
 const config: AppConfigManifest = {
-  name: '1SE Souverain',
+  name: 'Day Root',
   slug: 'day-root',
-  version: '0.1.0',
+  version: '0.2.0',
   scheme: 'dayroot',
   orientation: 'portrait',
   plugins: ['expo-dev-client', 'expo-sqlite', ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }]],
@@ -51,6 +52,7 @@ const config: AppConfigManifest = {
   },
   android: {
     package: 'com.souverain.dayroot',
+    versionCode: 2,
     permissions: [
       'android.permission.CAMERA',
       'android.permission.RECORD_AUDIO',

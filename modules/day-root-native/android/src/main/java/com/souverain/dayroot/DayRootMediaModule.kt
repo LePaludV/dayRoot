@@ -70,8 +70,10 @@ class DayRootMediaModule : Module() {
         )
         .build()
 
+      val edit = profile["edit"] as? Map<*, *>
       val videoEffects: List<Effect> = listOf(
-        Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
+        Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
+        framing(edit)
       )
       // À 8 kHz, une trame AAC dure 128 ms. Le délai encodeur peut alors
       // dépasser la tolérance de durée de la seconde exportée.
@@ -79,6 +81,7 @@ class DayRootMediaModule : Module() {
         setOutputSampleRateHz((profile["audioSampleRate"] as? Number)?.toInt() ?: 48000)
       }
       val edited = EditedMediaItem.Builder(mediaItem)
+        .setRemoveAudio(edit?.get("muted") == true)
         .setEffects(Effects(listOf(resampler), videoEffects))
         .build()
 
@@ -134,7 +137,7 @@ class DayRootMediaModule : Module() {
 
       val videoEffects: List<Effect> = listOf(
         Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-        zoomEffect
+        zoomEffect, framing(profile["edit"] as? Map<*, *>)
       )
       val edited = EditedMediaItem.Builder(mediaItem)
         .setFrameRate(fps)
@@ -174,9 +177,14 @@ class DayRootMediaModule : Module() {
         } else {
           Uri.fromFile(File(rawUri))
         }
-        EditedMediaItem.Builder(MediaItem.fromUri(normalized)).build()
+        val clip = MediaItem.Builder().setUri(normalized)
+          .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(1000).build())
+          .build()
+        val size = Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
+        EditedMediaItem.Builder(clip).setEffects(Effects(emptyList(), listOf(size))).build()
       }
-      val composition = Composition.Builder(listOf(EditedMediaItemSequence(items))).build()
+      val composition = Composition.Builder(EditedMediaItemSequence.withAudioAndVideoFrom(items))
+        .build()
 
       val outputFile = File(outputPath)
       if (outputFile.exists()) {
@@ -187,6 +195,18 @@ class DayRootMediaModule : Module() {
         runCompositionTransformer(context, composition, outputFile.absolutePath)
       }
       probeOutput(outputFile, width, height, items.size * 1000)
+    }
+  }
+
+  private fun framing(edit: Map<*, *>?): MatrixTransformation {
+    val zoom = (edit?.get("zoom") as? Number)?.toFloat() ?: 1f
+    val x = (edit?.get("x") as? Number)?.toFloat() ?: 0f
+    val y = (edit?.get("y") as? Number)?.toFloat() ?: 0f
+    return MatrixTransformation {
+      Matrix().apply {
+        setScale(zoom, zoom)
+        postTranslate(2f * x, -2f * y)
+      }
     }
   }
 

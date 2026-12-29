@@ -1,11 +1,9 @@
+import { changeFilmDate } from '../compilationViewModel.ts';
 import { describe, expect, it } from 'bun:test';
 
 import { assertDateIso } from '../../domain/filename.ts';
 import type { ClipRecord, DayRecord } from '../../domain/models.ts';
-import {
-  buildMonthCalendarViewModel,
-  shiftYearMonth,
-} from '../calendarViewModel.ts';
+import { buildMonthCalendarViewModel, shiftYearMonth } from '../calendarViewModel.ts';
 import { buildDayDetailViewModel } from '../dayDetailViewModel.ts';
 
 function makeClip(overrides: Partial<ClipRecord> = {}): ClipRecord {
@@ -21,7 +19,8 @@ function makeClip(overrides: Partial<ClipRecord> = {}): ClipRecord {
     remoteSha256: 'remoteSha256' in overrides ? (overrides.remoteSha256 ?? null) : null,
     sizeBytes: 'sizeBytes' in overrides ? (overrides.sizeBytes ?? null) : 1024,
     remoteSizeBytes: 'remoteSizeBytes' in overrides ? (overrides.remoteSizeBytes ?? null) : null,
-    localUri: 'localUri' in overrides ? (overrides.localUri ?? null) : `memory://root/${dateIso}.mp4`,
+    localUri:
+      'localUri' in overrides ? (overrides.localUri ?? null) : `memory://root/${dateIso}.mp4`,
     isLocal: overrides.isLocal ?? true,
     remoteProvider: 'remoteProvider' in overrides ? (overrides.remoteProvider ?? null) : null,
     remoteFileId: 'remoteFileId' in overrides ? (overrides.remoteFileId ?? null) : null,
@@ -101,6 +100,8 @@ describe('calendarViewModel & dayDetailViewModel', () => {
     });
 
     const cloudCell = model.cells.find((c) => c.dateIso === dCloud);
+    expect(cloudCell?.previewUri).toBeNull();
+    expect(model.cells.find((c) => c.dateIso === dMulti)?.previewUri).toBeNull();
     expect(cloudCell?.badgeState).toBe('CLOUD_ONLY');
     expect(cloudCell?.canDownloadFromCloud).toBe(true);
     expect(cloudCell?.ctaLabel).toBe('Télécharger');
@@ -111,6 +112,29 @@ describe('calendarViewModel & dayDetailViewModel', () => {
 
     expect(shiftYearMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 });
     expect(shiftYearMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 });
+  });
+
+  it('affiche uniquement la version active locale dans la mosaïque', () => {
+    const dateIso = assertDateIso('2026-12-22');
+    const clips = [
+      makeClip({ id: 'v1', dateIso, localUri: 'file:///1.mp4' }),
+      makeClip({ id: 'v2', dateIso, versionNum: 2, localUri: 'file:///2.mp4' }),
+      makeClip({ id: 'v3', dateIso, versionNum: 3, isLocal: false, isRemote: true }),
+    ];
+    const preview = (selectedClipId: string) => {
+      const day = {
+        dateIso,
+        selectedClipId,
+        needsSelection: false,
+        selectionConfirmedAt: 1,
+        updatedAt: 1,
+      };
+      return buildMonthCalendarViewModel(2026, 12, dateIso, [day], clips).cells.find(
+        (c) => c.isToday,
+      )?.previewUri;
+    };
+    expect(preview('v2')).toBe('file:///2.mp4');
+    expect(preview('v3')).toBeNull();
   });
 
   it('construit le détail d’une journée multi-versions trié par version', () => {
@@ -125,7 +149,13 @@ describe('calendarViewModel & dayDetailViewModel', () => {
         updatedAt: 2000,
       },
       [
-        makeClip({ id: 'v2', dateIso: d, versionNum: 2, filename: `${d}_v2.mp4`, sourceType: 'photo' }),
+        makeClip({
+          id: 'v2',
+          dateIso: d,
+          versionNum: 2,
+          filename: `${d}_v2.mp4`,
+          sourceType: 'photo',
+        }),
         makeClip({
           id: 'v1',
           dateIso: d,
@@ -150,4 +180,12 @@ describe('calendarViewModel & dayDetailViewModel', () => {
     expect(detail.versions[1]?.isActive).toBe(true);
     expect(detail.versions[1]?.canSelectAsActive).toBe(false);
   });
+});
+
+it('conserve une période valide quand les dates du film se croisent', () => {
+  const a = assertDateIso('2026-12-31');
+  const b = assertDateIso('2027-01-01');
+  expect(changeFilmDate([a, a], 0, b)).toEqual([b, b]);
+  expect(changeFilmDate([b, b], 1, a)).toEqual([a, a]);
+  expect(changeFilmDate([a, a], 1, b)).toEqual([a, b]);
 });

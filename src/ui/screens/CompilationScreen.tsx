@@ -1,14 +1,22 @@
+import { useState } from 'react';
+import { assertDateIso } from '../../domain/filename.ts';
+import { DateSelector } from '../DateSelector.tsx';
+import { Preview, Cover } from '../Media.tsx';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { CompilationPolicy } from '../../domain/compileVideoUseCase.ts';
 import type { DateIso } from '../../domain/models.ts';
-import type { CompilationPreflightViewModel } from '../../presentation/compilationViewModel.ts';
+import { changeFilmDate, type CompilationPreflightViewModel } from '../../presentation/compilationViewModel.ts';
 import { COLORS, RADII, SPACING } from '../theme.ts';
 
 export interface CompilationScreenProps {
   readonly model: CompilationPreflightViewModel | null;
-  readonly startDate: DateIso;
-  readonly endDate: DateIso;
+  readonly range: readonly [DateIso, DateIso];
+  readonly monthRange: readonly [DateIso, DateIso];
+  readonly onRange: (range: readonly [DateIso, DateIso]) => void;
+  readonly film: string | null;
+  readonly onShare: () => void;
   readonly isExporting: boolean;
   readonly onRunPreflight: () => void;
   readonly onDownloadMissing: (dates: readonly DateIso[]) => void;
@@ -16,111 +24,204 @@ export interface CompilationScreenProps {
 }
 
 export function CompilationScreen(props: CompilationScreenProps) {
-  const { model } = props;
+  const { model, range, monthRange } = props;
+  const [picker, setPicker] = useState<0 | 1 | null>(null);
+  const covers = model?.covers ?? [];
+  const year = range[0].slice(0, 4);
+  const yearRange = [assertDateIso(`${year}-01-01`), assertDateIso(`${year}-12-31`)] as const;
+  const date = (d: DateIso) =>
+    new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  const same = (other: readonly [DateIso, DateIso]) =>
+    range[0] === other[0] && range[1] === other[1];
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Compilation vidéo</Text>
-      <Text style={styles.subtitle}>
-        Plage sélectionnée : {props.startDate} → {props.endDate}
-      </Text>
-
-      <Pressable style={styles.secondaryButton} onPress={props.onRunPreflight}>
-        <Text style={styles.buttonText}>Vérifier les clips (pré-flight)</Text>
-      </Pressable>
-
-      {model !== null ? (
-        <View style={styles.card}>
-          <Text style={styles.summary}>{model.summaryMessage}</Text>
-          <Text style={styles.detail}>Clips locaux prêts : {model.readyLocalCount}</Text>
-          <Text style={styles.detail}>Jours vides (ignorés) : {model.missingCount}</Text>
-          <Text style={styles.detail}>
-            Cloud uniquement : {model.cloudOnlyDates.length}
-          </Text>
-          <Text style={styles.detail}>
-            Multi-versions à trancher : {model.unresolvedMultiVersionDates.length}
-          </Text>
-          <Text style={styles.detail}>
-            Conflits métadonnées : {model.conflictDates.length}
-          </Text>
-
-          {model.cloudOnlyDates.length > 0 ? (
+      <View style={styles.row}>
+        <Text style={styles.title}>Mon film</Text>
+        <Pressable
+          accessibilityLabel="Vérifier les clips"
+          disabled={props.isExporting}
+          onPress={props.onRunPreflight}
+          style={{ padding: 12 }}
+        >
+          <Icon name="refresh" color={COLORS.accent} size={24} />
+        </Pressable>
+      </View>
+      <View style={styles.row}>
+        {(
+          [
+            ['Mois', monthRange],
+            [`Année ${year}`, yearRange],
+          ] as const
+        ).map(([label, period]) => (
+          <Pressable
+            key={label}
+            disabled={props.isExporting}
+            style={[styles.period, same(period) && { backgroundColor: COLORS.accent }]}
+            onPress={() => props.onRange(period)}
+          >
+            <Text style={[styles.bold, same(period) && { color: 'white' }]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.row}>
+        {([0, 1] as const).map((index) => (
+          <Pressable
+            key={index}
+            disabled={props.isExporting}
+            onPress={() => setPicker(index)}
+            style={[styles.period, { alignItems: 'flex-start', gap: 4 }]}
+          >
+            <Text style={styles.detail}>{index === 0 ? 'Du' : 'Au'}</Text>
+            <Text style={styles.bold}>{date(range[index])}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {picker !== null && (
+        <DateSelector
+          value={range[picker]}
+          title={picker === 0 ? 'Premier jour' : 'Dernier jour'}
+          onClose={() => setPicker(null)}
+          onChoose={(value) => {
+            props.onRange(changeFilmDate(range, picker, value));
+            setPicker(null);
+          }}
+        />
+      )}
+      {props.film ? (
+        <Preview film uri={props.film} />
+      ) : (
+        <View style={styles.poster}>
+          {covers.slice(-4).map((uri) => (
+            <View key={uri} style={{ flex: 1 }}>
+              <Cover uri={uri} />
+            </View>
+          ))}
+          {!covers.length && (
+            <Icon
+              name="movie-open-outline"
+              style={{ alignSelf: 'center' }}
+              size={54}
+              color={COLORS.accent}
+            />
+          )}
+        </View>
+      )}
+      <View style={styles.row}>
+        <Text style={styles.month}>{props.film ? 'Mon aperçu' : 'Durée estimée'}</Text>
+        <Text style={styles.month}>{model?.readyLocalCount ?? 0} s</Text>
+      </View>
+      {model ? (
+        <>
+          <View style={styles.card}>
+            {(
+              [
+                ['filmstrip', 'Clips locaux prêts', model.readyLocalCount],
+                ['calendar-blank-outline', 'Jours sans clip', model.missingCount],
+                ['cloud-outline', 'En ligne uniquement', model.cloudOnlyDates.length],
+                ['layers-outline', 'Versions à choisir', model.unresolvedMultiVersionDates.length],
+                ['alert-circle-outline', 'Conflits', model.conflictDates.length],
+              ] as const
+            ).map(
+              ([icon, title, n], i) =>
+                (i < 2 || n > 0) && (
+                  <View key={title} style={styles.row}>
+                    <Icon name={icon} color={i < 2 ? COLORS.accent : COLORS.warning} size={21} />
+                    <Text style={[styles.detail, { flex: 1 }]}>{title}</Text>
+                    <Text style={styles.bold}>{n}</Text>
+                  </View>
+                ),
+            )}
+          </View>
+          {(model.unresolvedMultiVersionDates.length > 0 || model.conflictDates.length > 0) && (
+            <Text style={styles.detail}>
+              Vérifie les versions et les conflits dans le journal avant l’export.
+            </Text>
+          )}
+          {model.cloudOnlyDates.length > 0 && (
             <Pressable
-              style={styles.warningButton}
+              style={styles.card}
               onPress={() => props.onDownloadMissing(model.cloudOnlyDates)}
             >
-              <Text style={styles.warningButtonText}>
-                Télécharger les {model.cloudOnlyDates.length} clip(s) cloud
-              </Text>
+              <Text style={styles.bold}>Télécharger les clips manquants</Text>
             </Pressable>
-          ) : null}
-
-          <Pressable
-            style={[
-              styles.primaryButton,
-              (!model.canExportDirectly || props.isExporting) && styles.disabled,
-            ]}
-            disabled={!model.canExportDirectly || props.isExporting}
-            onPress={() => props.onExport('strict')}
-          >
-            <Text style={styles.buttonText}>
-              {props.isExporting ? 'Export en cours…' : 'Compiler (strict)'}
+          )}
+          {!model.readyLocalCount && !model.cloudOnlyDates.length && (
+            <Text style={styles.detail}>
+              Ajoute une seconde au journal pour créer ton premier film.
             </Text>
-          </Pressable>
-
-          {model.cloudOnlyDates.length > 0 && model.canExcludeCloudAndExport ? (
-            <Pressable
-              style={styles.secondaryButton}
-              disabled={props.isExporting}
-              onPress={() => props.onExport('exclude_cloud_only')}
-            >
-              <Text style={styles.buttonText}>
-                Exclure les cloud uniquement et compiler
-              </Text>
+          )}
+          <View style={{ flex: 1 }} />
+          {props.film ? (
+            <Pressable style={styles.button} onPress={props.onShare}>
+              <Icon name="share-variant-outline" color="white" size={21} />
+              <Text style={[styles.bold, { color: 'white' }]}>Partager le film</Text>
             </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+          ) : (
+            (model.canExportDirectly || model.canExcludeCloudAndExport) && (
+              <Pressable
+                disabled={props.isExporting}
+                style={styles.button}
+                onPress={() =>
+                  props.onExport(model.canExportDirectly ? 'strict' : 'exclude_cloud_only')
+                }
+              >
+                <Icon name="movie-open-outline" color="white" size={21} />
+                <Text style={[styles.bold, { color: 'white' }]}>
+                  {props.isExporting
+                    ? 'Export en cours…'
+                    : model.canExportDirectly
+                      ? 'Créer le film'
+                      : 'Exporter les clips locaux'}
+                </Text>
+              </Pressable>
+            )
+          )}
+        </>
+      ) : (
+        <Text style={styles.detail}>Vérification des clips…</Text>
+      )}
     </ScrollView>
   );
 }
-
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: SPACING.lg, gap: SPACING.md },
-  title: { color: COLORS.textPrimary, fontSize: 20, fontWeight: '700' },
-  subtitle: { color: COLORS.textSecondary, fontSize: 13 },
-  card: {
+  container: { flex: 1 },
+  period: {
+    flex: 1,
+    alignItems: 'center',
+    padding: 12,
     backgroundColor: COLORS.surface,
-    borderColor: COLORS.border,
-    borderWidth: 1,
     borderRadius: RADII.md,
-    padding: SPACING.md,
-    gap: SPACING.sm,
   },
-  summary: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
-  detail: { color: COLORS.textSecondary, fontSize: 13 },
-  primaryButton: {
+  content: { padding: 20, gap: 18, flexGrow: 1 },
+  title: { fontSize: 32, fontWeight: '700', letterSpacing: -1.2, color: COLORS.textPrimary },
+  month: { fontSize: 21, fontWeight: '700', letterSpacing: -0.6, color: COLORS.textPrimary },
+  row: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between' },
+  poster: {
+    height: 210,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'stretch',
+    borderRadius: RADII.md,
+    overflow: 'hidden',
+    backgroundColor: COLORS.surface,
+    gap: 2,
+    paddingTop: 0,
+  },
+  card: { padding: SPACING.lg, borderRadius: RADII.md, backgroundColor: COLORS.surface, gap: 18 },
+  detail: { color: COLORS.textSecondary, fontSize: 15 },
+  bold: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '600' },
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: COLORS.accent,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
+    borderRadius: RADII.md,
+    minHeight: 52,
+    gap: 9,
   },
-  secondaryButton: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
-  },
-  warningButton: {
-    backgroundColor: COLORS.warning,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
-  },
-  warningButtonText: { color: '#111827', fontSize: 13, fontWeight: '700' },
-  buttonText: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '600' },
-  disabled: { opacity: 0.45 },
 });

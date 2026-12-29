@@ -54,6 +54,6 @@ jobs:
         working-directory: ios
         run: |
           pod install
-          xcodebuild -workspace 1SESouverain.xcworkspace -scheme 1SESouverain \
+          xcodebuild -workspace DayRoot.xcworkspace -scheme DayRoot \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build

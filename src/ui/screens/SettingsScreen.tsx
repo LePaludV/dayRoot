@@ -1,3 +1,4 @@
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { OrientationMode } from '../../domain/mediaProfile.ts';
@@ -17,136 +18,103 @@ export function SettingsScreen(props: SettingsScreenProps) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.sectionTitle}>Dossier local souverain</Text>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>
-          {model.hasRootFolder
-            ? (model.rootFolderLabel ?? 'Dossier local autorisé')
-            : 'Aucun dossier configuré'}
-        </Text>
-        <Text style={styles.cardSubtitle}>
-          Android SAF (permission persistante) · iOS Security-Scoped Bookmark
-        </Text>
-        <Pressable style={styles.primaryButton} onPress={props.onSelectRootFolder}>
-          <Text style={styles.buttonText}>
+      <Text style={styles.title}>Réglages</Text>
+      <Text style={styles.label}>Dossier local</Text>
+      <Pressable style={styles.row} onPress={props.onSelectRootFolder}>
+        <Icon name="folder-outline" color={COLORS.accent} size={26} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.bold}>{model.rootFolderLabel ?? 'Sur cet appareil'}</Text>
+          <Text style={styles.sub}>
             {model.hasRootFolder ? 'Changer de dossier' : 'Choisir un dossier'}
           </Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.sectionTitle}>Orientation & format vidéo</Text>
-      <View style={styles.card}>
-        <Text style={styles.cardSubtitle}>
-          Profil actif : {model.resolutionLabel} · {model.fps} fps · H.264 / AAC 48 kHz
-        </Text>
-        <View style={styles.row}>
-          <Pressable
-            style={[
-              styles.optionButton,
-              model.orientationMode === 'portrait' && styles.optionButtonActive,
-            ]}
-            onPress={() => props.onChangeOrientation('portrait')}
-          >
-            <Text style={styles.buttonText}>Portrait (9:16)</Text>
-          </Pressable>
-          <Pressable
-            style={[
-              styles.optionButton,
-              model.orientationMode === 'landscape' && styles.optionButtonActive,
-            ]}
-            onPress={() => props.onChangeOrientation('landscape')}
-          >
-            <Text style={styles.buttonText}>Paysage (16:9)</Text>
-          </Pressable>
         </View>
-      </View>
-
-      <Text style={styles.sectionTitle}>Synchronisation cloud (API + OAuth PKCE)</Text>
-      {model.providers.map((provider) => (
-        <View key={provider.id} style={styles.card}>
-          <View style={styles.providerHeader}>
-            <Text style={styles.cardTitle}>{provider.displayName}</Text>
-            <Text
-              style={[
-                styles.statusBadge,
-                provider.needsReconnect && styles.statusWarning,
-              ]}
+        <Icon name="chevron-right" color={COLORS.textSecondary} size={22} />
+      </Pressable>
+      <Text style={styles.label}>Format des vidéos</Text>
+      <View style={[styles.row, { padding: 5, gap: 4 }]}>
+        {(['portrait', 'landscape'] as const).map((mode) => {
+          const selected = model.orientationMode === mode;
+          return (
+            <Pressable
+              key={mode}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected }}
+              style={[styles.option, selected && { backgroundColor: COLORS.surfaceElevated }]}
+              onPress={() => props.onChangeOrientation(mode)}
             >
+              <Icon
+                name={mode === 'portrait' ? 'cellphone' : 'rectangle-outline'}
+                color={selected ? COLORS.accent : COLORS.textSecondary}
+                size={21}
+              />
+              <Text style={styles.bold}>{mode === 'portrait' ? 'Portrait' : 'Paysage'}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.sub}>
+        {model.resolutionLabel} · {model.fps} images par seconde
+      </Text>
+      <Text style={styles.label}>Synchronisation</Text>
+      {model.providers.map((provider) => (
+        <Pressable
+          key={provider.id}
+          style={styles.row}
+          onPress={() => props.onConnectProvider(provider.id)}
+        >
+          <Icon
+            name={provider.id === 'kdrive' ? 'cloud-outline' : 'google-drive'}
+            size={25}
+            color={COLORS.accent}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.bold}>{provider.displayName}</Text>
+            <Text style={[styles.sub, provider.needsReconnect && { color: COLORS.warning }]}>
               {provider.statusLabel}
+              {provider.accountEmail ? ` · ${provider.accountEmail}` : ''}
             </Text>
           </View>
-          <Text style={styles.cardSubtitle}>
-            {provider.priorityLabel} · {provider.scopeNote}
+          <Text style={{ color: COLORS.accent, fontWeight: '600' }}>
+            {provider.needsReconnect
+              ? 'Reconnecter'
+              : provider.status === 'ok'
+                ? 'Gérer'
+                : 'Connecter'}
           </Text>
-          {provider.accountEmail !== null ? (
-            <Text style={styles.cardSubtitle}>Compte : {provider.accountEmail}</Text>
-          ) : null}
-          <Pressable
-            style={provider.needsReconnect ? styles.warningButton : styles.secondaryButton}
-            onPress={() => props.onConnectProvider(provider.id)}
-          >
-            <Text style={provider.needsReconnect ? styles.warningButtonText : styles.buttonText}>
-              {provider.needsReconnect
-                ? 'Reconnecter'
-                : provider.status === 'ok'
-                  ? 'Gérer la connexion'
-                  : 'Connecter'}
-            </Text>
-          </Pressable>
-        </View>
+        </Pressable>
       ))}
     </ScrollView>
   );
 }
-
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: SPACING.lg, gap: SPACING.md },
-  sectionTitle: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '700' },
-  card: {
+  container: { flex: 1 },
+  content: { padding: 20, gap: 12 },
+  title: { fontSize: 32, fontWeight: '700', letterSpacing: -1.2, color: COLORS.textPrimary },
+  label: {
+    marginTop: 15,
+    textTransform: 'uppercase',
+    letterSpacing: 1.4,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: SPACING.lg,
     backgroundColor: COLORS.surface,
-    borderColor: COLORS.border,
-    borderWidth: 1,
     borderRadius: RADII.md,
-    padding: SPACING.md,
-    gap: SPACING.sm,
   },
-  providerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '600' },
-  cardSubtitle: { color: COLORS.textSecondary, fontSize: 12 },
-  statusBadge: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '600' },
-  statusWarning: { color: COLORS.warning },
-  row: { flexDirection: 'row', gap: SPACING.sm },
-  optionButton: {
+  option: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
-    backgroundColor: COLORS.surfaceElevated,
+    justifyContent: 'center',
+    minHeight: 45,
+    gap: 6,
+    borderRadius: 12,
   },
-  optionButtonActive: { borderColor: COLORS.accent, backgroundColor: '#102A43' },
-  primaryButton: {
-    backgroundColor: COLORS.accent,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
-  },
-  secondaryButton: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
-  },
-  warningButton: {
-    backgroundColor: COLORS.warning,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
-  },
-  warningButtonText: { color: '#111827', fontSize: 13, fontWeight: '700' },
-  buttonText: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '600' },
+  sub: { fontSize: 13, color: COLORS.textSecondary, marginTop: 3 },
+  bold: { fontSize: 15, fontWeight: '600', color: COLORS.textPrimary },
 });

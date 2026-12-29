@@ -1,3 +1,5 @@
+import { Preview, Cover } from '../Media.tsx';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -20,21 +22,35 @@ export interface DayDetailModalProps {
 
 export function DayDetailModal(props: DayDetailModalProps) {
   const [pendingDelete, setPendingDelete] = useState<ClipVersionItemViewModel | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
   const { model } = props;
 
   if (model === null) {
     return null;
   }
 
+  const active =
+    model.versions.find((v) => v.id === previewId) ??
+    model.versions.find((v) => v.isActive) ??
+    model.versions.find((v) => v.previewUri);
   const tone = BADGE_TONE_COLORS[model.badgeTone];
 
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+        <View
+          style={[styles.sheet, { maxHeight: '94%', paddingBottom: Math.max(insets.bottom, 20) }]}
+        >
           <View style={styles.header}>
             <View>
-              <Text style={styles.dateTitle}>{model.dateIso}</Text>
+              <Text style={styles.dateTitle}>
+                {new Date(`${model.dateIso}T12:00:00`).toLocaleDateString('fr-FR', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </Text>
               <View style={[styles.badge, { backgroundColor: tone.bg }]}>
                 <Text style={[styles.badgeText, { color: tone.fg }]}>{model.badgeLabel}</Text>
               </View>
@@ -47,18 +63,29 @@ export function DayDetailModal(props: DayDetailModalProps) {
           <Text style={styles.message}>{model.headerMessage}</Text>
 
           <ScrollView style={styles.list}>
+            {active?.previewUri && <Preview key={active.id} uri={active.previewUri} />}
+            <Text style={[styles.dateTitle, { marginVertical: 12 }]}>Versions</Text>
             {model.versions.map((version) => (
               <View
                 key={version.id}
                 style={[styles.versionCard, version.isActive && styles.versionCardActive]}
               >
                 <View style={styles.versionRow}>
-                  <Text style={styles.versionTitle}>
-                    {version.versionLabel} — {version.filename}
-                  </Text>
-                  {version.isActive ? (
-                    <Text style={styles.activeTag}>Actif</Text>
-                  ) : null}
+                  {version.previewUri && (
+                    <View
+                      style={{
+                        width: 52,
+                        height: 52,
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        marginRight: 10,
+                      }}
+                    >
+                      <Cover key={version.previewUri} uri={version.previewUri} />
+                    </View>
+                  )}
+                  <Text style={styles.versionTitle}>Version {version.versionNum}</Text>
+                  {version.isActive ? <Text style={styles.activeTag}>Actif</Text> : null}
                 </View>
                 <Text style={styles.versionMeta}>
                   {version.sourceType === 'photo' ? 'Photo zoom/pan' : 'Vidéo'} ·{' '}
@@ -67,12 +94,25 @@ export function DayDetailModal(props: DayDetailModalProps) {
                 </Text>
 
                 <View style={styles.actionsRow}>
+                  {version.previewUri && (
+                    <Pressable
+                      style={styles.secondaryButton}
+                      onPress={() => setPreviewId(version.id)}
+                    >
+                      <Text style={styles.secondaryButtonText}>
+                        {active?.id === version.id ? 'En aperçu' : 'Voir'}
+                      </Text>
+                    </Pressable>
+                  )}
                   {version.canSelectAsActive ? (
                     <Pressable
                       style={styles.primaryButton}
-                      onPress={() => props.onSelectActive(model.dateIso, version.id)}
+                      onPress={() => {
+                        setPreviewId(version.id);
+                        props.onSelectActive(model.dateIso, version.id);
+                      }}
                     >
-                      <Text style={styles.primaryButtonText}>Choisir comme actif</Text>
+                      <Text style={styles.primaryButtonText}>Utiliser ce clip</Text>
                     </Pressable>
                   ) : null}
 
@@ -111,10 +151,7 @@ export function DayDetailModal(props: DayDetailModalProps) {
                 >
                   <Text style={styles.primaryButtonText}>Oui, supprimer</Text>
                 </Pressable>
-                <Pressable
-                  style={styles.secondaryButton}
-                  onPress={() => setPendingDelete(null)}
-                >
+                <Pressable style={styles.secondaryButton} onPress={() => setPendingDelete(null)}>
                   <Text style={styles.secondaryButtonText}>Annuler</Text>
                 </Pressable>
               </View>
@@ -125,7 +162,7 @@ export function DayDetailModal(props: DayDetailModalProps) {
             style={styles.addVersionButton}
             onPress={() => props.onAddVersion(model.dateIso)}
           >
-            <Text style={styles.primaryButtonText}>+ Ajouter une nouvelle version (_vN)</Text>
+            <Text style={styles.primaryButtonText}>+ Ajouter une version</Text>
           </Pressable>
         </View>
       </View>
@@ -153,17 +190,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.sm,
     paddingVertical: 2,
   },
-  badgeText: { fontSize: 12, fontWeight: '600' },
+  badgeText: { fontSize: 14, fontWeight: '600' },
   closeButton: {
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    paddingVertical: 11,
     borderRadius: RADII.sm,
     borderColor: COLORS.border,
     borderWidth: 1,
   },
   closeButtonText: { color: COLORS.textSecondary, fontSize: 13 },
   message: { color: COLORS.textSecondary, fontSize: 13 },
-  list: { width: '100%' },
+  list: { flexShrink: 1, width: '100%' },
   versionCard: {
     backgroundColor: COLORS.surfaceElevated,
     borderColor: COLORS.border,
@@ -175,49 +212,49 @@ const styles = StyleSheet.create({
   },
   versionCardActive: { borderColor: COLORS.success },
   versionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  versionTitle: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
-  activeTag: { color: COLORS.success, fontSize: 12, fontWeight: '700' },
-  versionMeta: { color: COLORS.textSecondary, fontSize: 12 },
+  versionTitle: { flex: 1, color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
+  activeTag: { color: COLORS.success, fontSize: 14, fontWeight: '700' },
+  versionMeta: { color: COLORS.textSecondary, fontSize: 14 },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.xs },
   primaryButton: {
     backgroundColor: COLORS.accent,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    paddingVertical: 11,
     borderRadius: RADII.sm,
   },
-  primaryButtonText: { color: COLORS.accentText, fontSize: 12, fontWeight: '600' },
+  primaryButtonText: { color: COLORS.accentText, fontSize: 14, fontWeight: '600' },
   secondaryButton: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
     borderWidth: 1,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    paddingVertical: 11,
     borderRadius: RADII.sm,
   },
-  secondaryButtonText: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '600' },
+  secondaryButtonText: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
   dangerOutlineButton: {
     borderColor: COLORS.danger,
     borderWidth: 1,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    paddingVertical: 11,
     borderRadius: RADII.sm,
   },
-  dangerOutlineText: { color: COLORS.danger, fontSize: 12, fontWeight: '600' },
+  dangerOutlineText: { color: COLORS.danger, fontSize: 14, fontWeight: '600' },
   dangerButton: {
     backgroundColor: COLORS.danger,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    paddingVertical: 11,
     borderRadius: RADII.sm,
   },
   confirmBox: {
-    backgroundColor: '#3E1111',
+    backgroundColor: '#FFE4E4',
     borderColor: COLORS.danger,
     borderWidth: 1,
     borderRadius: RADII.md,
     padding: SPACING.md,
     gap: SPACING.sm,
   },
-  confirmText: { color: '#FECACA', fontSize: 13, fontWeight: '600' },
+  confirmText: { color: COLORS.danger, fontSize: 13, fontWeight: '600' },
   addVersionButton: {
     backgroundColor: COLORS.accent,
     borderRadius: RADII.md,

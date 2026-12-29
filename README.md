@@ -1,4 +1,4 @@
-# 1SE Souverain (`day-root`)
+# Day Root 0.2.0
 
 Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde par jour**, journal unique continu), conçue **local-first** et souveraine :
 
@@ -8,6 +8,16 @@ Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde p
 - **Orientation paramétrable** (portrait `1080×1920` ou paysage `1920×1080`, normalisé H.264 `yuv420p` 30 fps + AAC 48 kHz stéréo).
 - **Synchronisation cloud API** par priorité **kDrive (Infomaniak)** → **Google Drive** (fallback, scope minimal `drive.file`).
 - **Repérage `CLOUD_ONLY`** sans téléchargement massif automatique de l'historique.
+
+## Parcours de la v0.2
+
+- Choisir une date dans le calendrier, puis importer un média ou ouvrir la caméra du téléphone.
+- Pour une vidéo, déplacer le curseur sur les vignettes, ajuster le début par pas de 0,1 s ou de 1/30 s et lire la seconde en boucle. Le son peut être coupé.
+- Pincer pour zoomer ou utiliser les boutons, puis déplacer le cadre. Pour une photo, choisir une image fixe ou un zoom animé.
+- Ouvrir une journée pour prévisualiser ses versions et choisir celle qui figurera dans le film.
+- Sélectionner un mois, une année ou deux dates incluses, vérifier les clips, générer le film et le lire avant de le partager via le menu système.
+
+Les modifications Media3 et AVFoundation nécessitent de reconstruire le client natif. Sur Android, utiliser `bun run android` puis `bun run start` pour les sessions suivantes. Expo Go ne contient pas le module de montage.
 
 ## Stack & décisions validées
 

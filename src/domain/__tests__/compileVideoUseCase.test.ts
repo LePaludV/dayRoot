@@ -168,5 +168,14 @@ describe('compileDateRange', () => {
     expect(result.preflight.cloudOnlyDates).toEqual([d2]);
     expect(media.receivedUris).toEqual([`memory://root/${d1}.mp4`, `memory://root/${d3}.mp4`]);
     expect(media.receivedProfile?.orientation).toBe('landscape');
+
+    const single = await compileDateRange({ repo, storage, media }, { startDate: d3, endDate: d3 });
+    expect(single.includedClipIds).toEqual(['c3']);
+    expect(single.preflight.cloudOnlyDates).toEqual([]);
+    expect((await repo.listDays([d3, d3])).map((day) => day.dateIso)).toEqual([d3]);
+    expect((await repo.listAllClips([d1, d2])).map((clip) => clip.dateIso).sort()).toEqual([
+      d1,
+      d2,
+    ]);
   });
 });

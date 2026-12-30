@@ -20,6 +20,8 @@ jobs:
       - run: node_modules/.bin/expo export --platform android --platform ios
   native:
     needs: verify
+    env:
+      BUILD_APK: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'yes' || 'no' }}
     strategy:
       fail-fast: false
       matrix:
@@ -45,11 +47,31 @@ jobs:
           java-version: '17'
       - run: bun install --frozen-lockfile
       - run: node_modules/.bin/expo prebuild --no-install --platform ${{ matrix.platform }}
-      - if: matrix.platform == 'android'
+      - name: Vérifier la compilation Android
+        if: matrix.platform == 'android' && env.BUILD_APK != 'yes'
         working-directory: android
         env:
           NODE_ENV: development
         run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
+      - name: Construire l’APK Android autonome
+        if: matrix.platform == 'android' && env.BUILD_APK == 'yes'
+        working-directory: android
+        env:
+          NODE_ENV: production
+        run: |
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=4
+          apk="app/build/outputs/apk/release/app-release.apk"
+          unzip -tq "$apk" assets/index.android.bundle
+          cp "$apk" "../DayRoot-arm64.apk"
+      - name: Publier l’APK de test
+        if: matrix.platform == 'android' && env.BUILD_APK == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DayRoot-Android-arm64-${{ github.run_number }}
+          path: DayRoot-arm64.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
       - if: matrix.platform == 'ios'
         working-directory: ios
         run: |

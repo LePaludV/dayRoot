@@ -105,7 +105,11 @@ Les projets générés à la racine sont ignorés. Les sources Swift, Kotlin, Gr
 
 - Android utilise le JDK 17 et le SDK Android 37. Définir `ANDROID_HOME` et `JAVA_HOME`.
 - iOS cible la version 16.4 minimum. Installer Xcode avec le SDK iOS et CocoaPods, puis valider la licence Xcode.
-- La [CI](.github/workflows/verify.yml) vérifie aussi les deux bundles et compile Android ARM64 debug et iOS simulateur sans signature.
+- La [CI](.github/workflows/verify.yml) vérifie les deux bundles et compile aussi la version iOS pour simulateur sans signature.
+
+### Télécharger l’APK Android depuis GitHub
+
+Après chaque push sur `main` ou lancement manuel sur cette branche, la CI attend la réussite de `verify` puis construit un APK ARM64 autonome avec la signature de test du projet Expo. Ouvrir **Actions → Vérifications**, choisir l’exécution du push et télécharger **DayRoot-Android-arm64-…** dans **Artifacts**. Extraire `DayRoot-arm64.apk` du ZIP. L’archive reste disponible 14 jours. Les autres branches et les pull requests conservent la compilation Android de débogage.
 
 ```bash
 node_modules/.bin/expo prebuild --no-install --platform android

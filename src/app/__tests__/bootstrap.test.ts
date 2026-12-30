@@ -155,7 +155,10 @@ describe('bootstrapApp', () => {
         expiresAt: null,
         scope: null,
       });
+      if (!created.uploadJob) throw Error('job absent');
+      await app.repo.updateJob({ ...created.uploadJob, status: 'running' });
       const restarted = await start();
+      expect((await restarted.repo.getJobById(created.uploadJob.id))?.status).toBe('queued');
       expect((await restarted.repo.getProvider('gdrive'))?.status).toBe('ok');
       expect(
         (await restarted.repo.listJobsByStatus('queued')).filter(

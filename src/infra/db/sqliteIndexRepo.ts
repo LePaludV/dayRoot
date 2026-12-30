@@ -178,9 +178,7 @@ export class SqliteIndexRepo implements LocalIndexRepo {
   }
 
   async getSettings(): Promise<JournalSettingsRecord | null> {
-    const row = await this.driver.get<SettingsRow>(
-      'SELECT * FROM journal_settings WHERE id = 1',
-    );
+    const row = await this.driver.get<SettingsRow>('SELECT * FROM journal_settings WHERE id = 1');
     return row === null ? null : mapSettings(row);
   }
 
@@ -262,10 +260,9 @@ export class SqliteIndexRepo implements LocalIndexRepo {
   }
 
   async getProvider(id: CloudProviderId): Promise<CloudProviderRecord | null> {
-    const row = await this.driver.get<ProviderRow>(
-      'SELECT * FROM cloud_providers WHERE id = ?',
-      [id],
-    );
+    const row = await this.driver.get<ProviderRow>('SELECT * FROM cloud_providers WHERE id = ?', [
+      id,
+    ]);
     return row === null ? null : mapProvider(row);
   }
 
@@ -317,20 +314,19 @@ export class SqliteIndexRepo implements LocalIndexRepo {
   }
 
   async listDays(range?: readonly [DateIso, DateIso]): Promise<readonly DayRecord[]> {
-    const rows = await this.driver.all<DayRow>(`SELECT * FROM days ${range ? 'WHERE date_iso BETWEEN ? AND ?' : ''} ORDER BY date_iso ASC`, range ?? []);
+    const rows = await this.driver.all<DayRow>(
+      `SELECT * FROM days ${range ? 'WHERE date_iso BETWEEN ? AND ?' : ''} ORDER BY date_iso ASC`,
+      range ?? [],
+    );
     return rows.map(mapDay);
   }
 
-  async selectActiveClip(
-    dateIso: DateIso,
-    clipId: string,
-    confirmedAt: number,
-  ): Promise<void> {
+  async selectActiveClip(dateIso: DateIso, clipId: string, confirmedAt: number): Promise<void> {
     await this.driver.withTransaction(async (tx) => {
-      const clip = await tx.get<ClipRow>(
-        'SELECT * FROM clips WHERE id = ? AND date_iso = ?',
-        [clipId, dateIso],
-      );
+      const clip = await tx.get<ClipRow>('SELECT * FROM clips WHERE id = ? AND date_iso = ?', [
+        clipId,
+        dateIso,
+      ]);
       if (clip === null) {
         throw new DomainError(
           'CLIP_NOT_FOUND',
@@ -414,7 +410,8 @@ export class SqliteIndexRepo implements LocalIndexRepo {
 
   async listAllClips(range?: readonly [DateIso, DateIso]): Promise<readonly ClipRecord[]> {
     const rows = await this.driver.all<ClipRow>(
-      `SELECT * FROM clips ${range ? 'WHERE date_iso BETWEEN ? AND ?' : ''} ORDER BY date_iso ASC, version_num ASC`, range ?? [],
+      `SELECT * FROM clips ${range ? 'WHERE date_iso BETWEEN ? AND ?' : ''} ORDER BY date_iso ASC, version_num ASC`,
+      range ?? [],
     );
     return rows.map(mapClip);
   }
@@ -487,6 +484,14 @@ export class SqliteIndexRepo implements LocalIndexRepo {
         [job.idempotencyKey],
       );
       if (existing !== null) {
+        // Un même clip peut devoir être restauré plusieurs fois, même après un succès.
+        if (job.type !== 'SCAN_REMOTE' && ['failed', 'done', 'retry'].includes(existing.status)) {
+          await this.driver.run(
+            "UPDATE sync_jobs SET status='queued', attempts=0, last_error=NULL, next_run_at=?, updated_at=? WHERE id=? AND status IN ('failed','done','retry')",
+            [job.nextRunAt, job.updatedAt, existing.id],
+          );
+          return (await this.getJobById(existing.id)) ?? mapJob(existing);
+        }
         return mapJob(existing);
       }
     }
@@ -526,11 +531,18 @@ export class SqliteIndexRepo implements LocalIndexRepo {
     const rows = await this.driver.all<SyncJobRow>(
       `SELECT * FROM sync_jobs
        WHERE status IN ('queued', 'retry') AND next_run_at <= ?
-       ORDER BY next_run_at ASC, created_at ASC
+       ORDER BY CASE WHEN type='SCAN_REMOTE' THEN 0 ELSE 1 END, next_run_at ASC, created_at ASC
        LIMIT ?`,
       [now, limit],
     );
     return rows.map(mapJob);
+  }
+
+  async countJobs(): Promise<Partial<Record<SyncJobStatus, number>>> {
+    const rows = await this.driver.all<{ status: SyncJobStatus; n: number }>(
+      'SELECT status, COUNT(*) AS n FROM sync_jobs GROUP BY status',
+    );
+    return Object.fromEntries(rows.map((row) => [row.status, row.n]));
   }
 
   async listJobsByStatus(status: SyncJobStatus): Promise<readonly SyncJobRecord[]> {

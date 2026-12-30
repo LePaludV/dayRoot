@@ -30,7 +30,12 @@ interface KDriveFileDto {
 }
 
 function extractDataList(payload: unknown): KDriveFileDto[] {
-  if (typeof payload === 'object' && payload !== null && 'data' in payload && Array.isArray(payload.data)) {
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'data' in payload &&
+    Array.isArray(payload.data)
+  ) {
     return payload.data as KDriveFileDto[];
   }
   throw new CloudApiError('kdrive', 'transient', 'Liste kDrive incomplète.');
@@ -54,11 +59,7 @@ export class KDriveAdapter implements CloudStorageAdapter {
   private readonly apiPrefix: string;
   private readonly rootParentId: string;
 
-  constructor(
-    http: BearerAuthHttpClient,
-    files: FileTransferPort,
-    config: KDriveApiConfig,
-  ) {
+  constructor(http: BearerAuthHttpClient, files: FileTransferPort, config: KDriveApiConfig) {
     this.http = http;
     this.files = files;
     const trimmedBase = config.baseUrl.replace(/\/+$/g, '');
@@ -66,10 +67,42 @@ export class KDriveAdapter implements CloudStorageAdapter {
     this.rootParentId = config.rootParentId ?? '1';
   }
 
+  private async listEntries(folderId: string): Promise<KDriveFileDto[]> {
+    const url = new URL(`${this.apiPrefix}/files/${encodeURIComponent(folderId)}/files`);
+    const entries: KDriveFileDto[] = [];
+    const seen = new Set<string>();
+    for (let page = 1; ; page++) {
+      if (page > 1) url.searchParams.set('page', String(page));
+      const resp = await this.http.request(url.toString(), { method: 'GET' });
+      const payload = (await resp.json()) as {
+        page?: number;
+        pages?: number;
+        total?: number;
+        current_page?: number;
+        last_page?: number;
+        has_more?: boolean;
+      };
+      const batch = extractDataList(payload);
+      for (const entry of batch) {
+        if (entry.id === undefined || seen.has(String(entry.id)))
+          throw new Error('Liste kDrive incomplète ou répétée.');
+        seen.add(String(entry.id));
+        entries.push(entry);
+      }
+      const last = payload.pages ?? payload.last_page;
+      if ((payload.page ?? payload.current_page ?? page) !== page)
+        throw new Error('Page kDrive inattendue.');
+      const more =
+        payload.has_more ||
+        (last !== undefined && page < last) ||
+        (payload.total !== undefined && entries.length < payload.total);
+      if (!more) return entries;
+      if (!batch.length) throw new Error('Liste kDrive tronquée.');
+    }
+  }
+
   async ensureRootFolder(folderName: string): Promise<string> {
-    const listUrl = `${this.apiPrefix}/files/${encodeURIComponent(this.rootParentId)}/files`;
-    const listResp = await this.http.request(listUrl, { method: 'GET' });
-    const entries = extractDataList(await listResp.json());
+    const entries = await this.listEntries(this.rootParentId);
 
     const existing = entries.find(
       (entry) => entry.type === 'dir' && entry.name === folderName && entry.id !== undefined,
@@ -96,9 +129,7 @@ export class KDriveAdapter implements CloudStorageAdapter {
   }
 
   async listClips(folderId: string): Promise<RemoteClipFile[]> {
-    const url = `${this.apiPrefix}/files/${encodeURIComponent(folderId)}/files`;
-    const resp = await this.http.request(url, { method: 'GET' });
-    const entries = extractDataList(await resp.json());
+    const entries = await this.listEntries(folderId);
     const clips: RemoteClipFile[] = [];
 
     for (const entry of entries) {
@@ -120,9 +151,7 @@ export class KDriveAdapter implements CloudStorageAdapter {
         ...(typeof entry.etag === 'string' ? { etag: entry.etag } : {}),
         ...(typeof entry.path === 'string' ? { path: entry.path } : {}),
         modifiedAt:
-          typeof entry.last_modified_at === 'number'
-            ? entry.last_modified_at * 1000
-            : Date.now(),
+          typeof entry.last_modified_at === 'number' ? entry.last_modified_at * 1000 : Date.now(),
       });
     }
 

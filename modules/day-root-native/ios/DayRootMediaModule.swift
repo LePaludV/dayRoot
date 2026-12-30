@@ -6,6 +6,7 @@ import CryptoKit
 import ExpoModulesCore
 import Foundation
 import UIKit
+import Photos
 
 /**
  * Module Expo natif iOS — Pipeline média dédié **AVFoundation** (sans ffmpeg-kit).
@@ -16,8 +17,41 @@ import UIKit
  * - Audio AAC 48 kHz stéréo (piste silence PCM générée si photo ou vidéo source muette)
  */
 public final class DayRootMediaModule: Module {
+  private let filmLock = NSLock()
+  private var film: AVAssetExportSession?
+  private var cancelled = false
+
+  private func withFilmLock<T>(_ body: () -> T) -> T {
+    filmLock.lock()
+    defer { filmLock.unlock() }
+    return body()
+  }
+
   public func definition() -> ModuleDefinition {
     Name("DayRootMedia")
+    Function("prepareFilm") { self.withFilmLock { self.cancelled = false } }
+    Function("filmProgress") { () -> Int in
+      self.withFilmLock { self.film.map { Int($0.progress * 100) } ?? -1 }
+    }
+    Function("cancelFilm") {
+      let current = self.withFilmLock { self.cancelled = true; return self.film }
+      current?.cancelExport()
+    }
+    AsyncFunction("saveFilm") { (path: String) async throws -> Void in
+      let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+      let cache = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+      guard file.deletingLastPathComponent().path == cache.appendingPathComponent("staging").resolvingSymlinksInPath().path,
+            file.lastPathComponent.hasPrefix("compilation_"), file.pathExtension == "mp4" else {
+        throw Self.makeError(32, "Film introuvable")
+      }
+      let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+      guard status == .authorized || status == .limited else {
+        throw Self.makeError(33, "Autorise l’ajout de vidéos à Photos dans les réglages.")
+      }
+      try await PHPhotoLibrary.shared().performChanges {
+        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: file)
+      }
+    }
 
     Constants([
       "backend": "avfoundation"
@@ -230,7 +264,9 @@ public final class DayRootMediaModule: Module {
       }
 
       var cursor = CMTime.zero
+      defer { self.withFilmLock { self.film = nil } }
       for uri in uris {
+        if self.withFilmLock({ self.cancelled }) { throw Self.makeError(34, "Export annulé") }
         let asset = AVURLAsset(url: Self.normalizeFileUrl(uri))
         let duration = CMTimeMinimum(try await asset.load(.duration), CMTime(seconds: 1, preferredTimescale: 600))
         let range = CMTimeRange(start: .zero, duration: duration)
@@ -246,7 +282,10 @@ public final class DayRootMediaModule: Module {
 
       let outputUrl = Self.normalizeFileUrl(outputStagingUri)
       try Self.removeIfExists(outputUrl)
-      try await Self.exportMp4(composition: composition, videoComposition: nil, outputUrl: outputUrl)
+      try await Self.exportMp4(composition: composition, videoComposition: nil, outputUrl: outputUrl) { session in
+        let stop = self.withFilmLock { self.film = session; return self.cancelled }
+        if stop { throw Self.makeError(34, "Export annulé") }
+      }
 
       let totalDurationMs = Int((CMTimeGetSeconds(cursor) * 1000.0).rounded())
       return try Self.probeOutput(
@@ -407,7 +446,8 @@ public final class DayRootMediaModule: Module {
   private static func exportMp4(
     composition: AVMutableComposition,
     videoComposition: AVMutableVideoComposition?,
-    outputUrl: URL
+    outputUrl: URL,
+    prepare: ((AVAssetExportSession) throws -> Void)? = nil
   ) async throws {
     guard let exporter = AVAssetExportSession(
       asset: composition,
@@ -421,6 +461,7 @@ public final class DayRootMediaModule: Module {
     if let videoComposition {
       exporter.videoComposition = videoComposition
     }
+    try prepare?(exporter)
     await exporter.export()
     guard exporter.status == .completed else {
       throw exporter.error ?? makeError(31, "Échec export MP4 AVFoundation")

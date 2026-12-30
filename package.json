@@ -1,6 +1,6 @@
 {
   "name": "day-root",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Day Root — Journal vidéo quotidien local-first (1 seconde/jour)",
   "type": "module",

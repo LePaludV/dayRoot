@@ -3,7 +3,11 @@ import {
   type CompileDateRangeResult,
   type CompilationPolicy,
 } from '../domain/compileVideoUseCase.ts';
-import { createClipFromMedia, type CreateClipInput, type CreateClipResult } from '../domain/createClipUseCase.ts';
+import {
+  createClipFromMedia,
+  type CreateClipInput,
+  type CreateClipResult,
+} from '../domain/createClipUseCase.ts';
 import { assertDateIso } from '../domain/filename.ts';
 import { buildCompilationPreflight } from '../domain/dayState.ts';
 import type { OrientationMode } from '../domain/mediaProfile.ts';
@@ -22,10 +26,7 @@ import type {
   StorageAdapter,
 } from '../domain/ports.ts';
 import { deleteClipWithConfirmation } from '../domain/stagingCommit.ts';
-import {
-  buildMonthCalendarViewModel,
-  type MonthCalendarViewModel,
-} from './calendarViewModel.ts';
+import { buildMonthCalendarViewModel, type MonthCalendarViewModel } from './calendarViewModel.ts';
 import {
   buildCompilationPreflightViewModel,
   type CompilationPreflightViewModel,
@@ -71,12 +72,12 @@ export class JournalController {
   }
 
   async loadMonth(year: number, month: number, todayIso: DateIso): Promise<MonthCalendarViewModel> {
-    const monthKey = `${year}-${String(month).padStart(2,'0')}`;
+    const monthKey = `${year}-${String(month).padStart(2, '0')}`;
     const first = assertDateIso(`${monthKey}-01`);
-    const last = assertDateIso(`${monthKey}-${new Date(Date.UTC(year,month,0)).getUTCDate()}`);
+    const last = assertDateIso(`${monthKey}-${new Date(Date.UTC(year, month, 0)).getUTCDate()}`);
     const [days, clips] = await Promise.all([
-      this.repo.listDays([first,last]),
-      this.repo.listAllClips([first,last]),
+      this.repo.listDays([first, last]),
+      this.repo.listAllClips([first, last]),
     ]);
     return buildMonthCalendarViewModel(year, month, todayIso, days, clips);
   }
@@ -174,8 +175,8 @@ export class JournalController {
     endDate: DateIso,
   ): Promise<CompilationPreflightViewModel> {
     const [days, clips] = await Promise.all([
-      this.repo.listDays([startDate,endDate]),
-      this.repo.listAllClips([startDate,endDate]),
+      this.repo.listDays([startDate, endDate]),
+      this.repo.listAllClips([startDate, endDate]),
     ]);
     const preflight = buildCompilationPreflight(startDate, endDate, days, clips);
     return buildCompilationPreflightViewModel(preflight);
@@ -201,6 +202,21 @@ export class JournalController {
   }
 
   async getSyncStatusSummary(): Promise<SyncStatusSummary> {
+    if (this.repo.countJobs) {
+      const [counts, providers] = await Promise.all([
+        this.repo.countJobs(),
+        this.repo.listProviders(),
+      ]);
+      return {
+        queuedCount: (counts.queued ?? 0) + (counts.running ?? 0),
+        retryCount: counts.retry ?? 0,
+        failedCount: counts.failed ?? 0,
+        doneCount: counts.done ?? 0,
+        authRequiredProviders: providers
+          .filter((p) => p.status === 'auth_required')
+          .map((p) => p.id),
+      };
+    }
     const [queued, retry, failed, done, providers] = await Promise.all([
       this.repo.listJobsByStatus('queued'),
       this.repo.listJobsByStatus('retry'),

@@ -1,8 +1,9 @@
+import { useTheme } from '../ThemeProvider.tsx';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { OrientationMode } from '../../domain/mediaProfile.ts';
 import type { CloudProviderId } from '../../domain/models.ts';
-import { COLORS, RADII, SPACING } from '../theme.ts';
+import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface OnboardingScreenProps {
   readonly orientationMode: OrientationMode;
@@ -15,6 +16,8 @@ export interface OnboardingScreenProps {
 }
 
 export function OnboardingScreen(props: OnboardingScreenProps) {
+  const { mode, colors } = useTheme();
+  const styles = sheets[mode];
   const canContinue = props.rootFolderLabel !== null;
   const kdriveConnected = props.connectedProviders.includes('kdrive');
   const gdriveConnected = props.connectedProviders.includes('gdrive');
@@ -30,7 +33,7 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
         <Text style={styles.stepTitle}>1. Choisis ton dossier local</Text>
         <Text style={styles.stepHint}>{props.rootFolderLabel ?? 'Aucun dossier sélectionné'}</Text>
         <Pressable style={styles.primaryButton} onPress={props.onPickRootFolder}>
-          <Text style={[styles.buttonText, { color: COLORS.accentText }]}>
+          <Text style={[styles.buttonText, { color: colors.accentText }]}>
             {props.rootFolderLabel !== null ? 'Modifier le dossier' : 'Sélectionner un dossier'}
           </Text>
         </Pressable>
@@ -83,52 +86,54 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
         disabled={!canContinue}
         onPress={props.onComplete}
       >
-        <Text style={[styles.buttonText, { color: COLORS.accentText }]}>Ouvrir le journal</Text>
+        <Text style={[styles.buttonText, { color: colors.accentText }]}>Ouvrir le journal</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: SPACING.lg, gap: SPACING.md },
-  title: { color: COLORS.textPrimary, fontSize: 32, fontWeight: '700' },
-  subtitle: { color: COLORS.textSecondary, fontSize: 14 },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    gap: SPACING.sm,
-  },
-  stepTitle: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '700' },
-  stepHint: { color: COLORS.textSecondary, fontSize: 12 },
-  row: { flexDirection: 'row', gap: SPACING.sm },
-  optionButton: {
-    flex: 1,
-    alignItems: 'center',
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.md,
-    backgroundColor: COLORS.surfaceElevated,
-  },
-  optionActive: { borderColor: COLORS.accent, backgroundColor: '#D4EFE3' },
-  primaryButton: {
-    backgroundColor: COLORS.accent,
-    borderRadius: RADII.md,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-  },
-  secondaryButton: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.sm,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-  },
-  buttonText: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '600' },
-  disabled: { opacity: 0.45 },
-});
+const sheets = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    content: { padding: SPACING.lg, gap: SPACING.md },
+    title: { color: colors.textPrimary, fontSize: 32, fontWeight: '700' },
+    subtitle: { color: colors.textSecondary, fontSize: 14 },
+    card: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: RADII.md,
+      padding: SPACING.md,
+      gap: SPACING.sm,
+    },
+    stepTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '700' },
+    stepHint: { color: colors.textSecondary, fontSize: 12 },
+    row: { flexDirection: 'row', gap: SPACING.sm },
+    optionButton: {
+      flex: 1,
+      alignItems: 'center',
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: RADII.sm,
+      paddingVertical: SPACING.md,
+      backgroundColor: colors.surfaceElevated,
+    },
+    optionActive: { borderColor: colors.accent, backgroundColor: colors.selected },
+    primaryButton: {
+      backgroundColor: colors.accent,
+      borderRadius: RADII.md,
+      paddingVertical: SPACING.md,
+      alignItems: 'center',
+    },
+    secondaryButton: {
+      backgroundColor: colors.surfaceElevated,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: RADII.sm,
+      paddingVertical: SPACING.md,
+      alignItems: 'center',
+    },
+    buttonText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+    disabled: { opacity: 0.45 },
+  }),
+);

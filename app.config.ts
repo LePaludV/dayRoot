@@ -16,6 +16,7 @@ export interface AppConfigManifest {
   readonly orientation: 'portrait';
   readonly plugins: readonly (string | [string, object])[];
   readonly ios: {
+    readonly userInterfaceStyle: 'automatic';
     readonly bundleIdentifier: string;
     readonly supportsTablet: boolean;
     readonly infoPlist: Readonly<Record<string, string | boolean>>;
@@ -30,11 +31,12 @@ export interface AppConfigManifest {
 const config: AppConfigManifest = {
   name: 'Day Root',
   slug: 'day-root',
-  version: '0.2.0',
+  version: '0.3.0',
   scheme: 'dayroot',
   orientation: 'portrait',
   plugins: ['expo-dev-client', 'expo-sqlite', ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }]],
   ios: {
+    userInterfaceStyle: 'automatic',
     bundleIdentifier: 'com.souverain.dayroot',
     supportsTablet: false,
     infoPlist: {
@@ -52,7 +54,7 @@ const config: AppConfigManifest = {
   },
   android: {
     package: 'com.souverain.dayroot',
-    versionCode: 2,
+    versionCode: 3,
     permissions: [
       'android.permission.CAMERA',
       'android.permission.RECORD_AUDIO',

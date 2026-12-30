@@ -4,10 +4,7 @@ import { getVideoProfile, type OrientationMode } from './mediaProfile.ts';
 import { DomainError, type ClipMediaMetadata, type DateIso } from './models.ts';
 import type { LocalIndexRepo, MediaPipeline, StorageAdapter } from './ports.ts';
 
-export type CompilationPolicy =
-  | 'strict'
-  | 'exclude_cloud_only'
-  | 'include_resolved_local';
+export type CompilationPolicy = 'strict' | 'exclude_cloud_only' | 'include_resolved_local';
 
 export interface CompileDateRangeInput {
   readonly startDate: DateIso;
@@ -43,8 +40,8 @@ export async function compileDateRange(
   const policy = input.policy ?? 'strict';
 
   const [days, clips, settings] = await Promise.all([
-    deps.repo.listDays([input.startDate,input.endDate]),
-    deps.repo.listAllClips([input.startDate,input.endDate]),
+    deps.repo.listDays([input.startDate, input.endDate]),
+    deps.repo.listAllClips([input.startDate, input.endDate]),
     deps.repo.getSettings(),
   ]);
 
@@ -82,19 +79,24 @@ export async function compileDateRange(
   const stagingDir = await deps.storage.getStagingDir();
   const outputStagingUri = `${stagingDir}/${outputFilename}`;
 
-  const metadata = await deps.media.compileClips(localUris, outputStagingUri, profile);
-  if (metadata.sizeBytes <= 0 || metadata.durationMs <= 0) {
-    throw new DomainError(
-      'STAGING_VERIFICATION_FAILED',
-      'La compilation générée est vide ou invalide.',
-    );
-  }
+  try {
+    const metadata = await deps.media.compileClips(localUris, outputStagingUri, profile);
+    if (metadata.sizeBytes <= 0 || metadata.durationMs <= 0) {
+      throw new DomainError(
+        'STAGING_VERIFICATION_FAILED',
+        'La compilation générée est vide ou invalide.',
+      );
+    }
 
-  return {
-    outputStagingUri,
-    outputFilename,
-    metadata,
-    preflight,
-    includedClipIds: preflight.readyLocalClips.map((clip) => clip.id),
-  };
+    return {
+      outputStagingUri,
+      outputFilename,
+      metadata,
+      preflight,
+      includedClipIds: preflight.readyLocalClips.map((clip) => clip.id),
+    };
+  } catch (error) {
+    await deps.storage.removeStagingFile(outputStagingUri).catch(() => {});
+    throw error;
+  }
 }

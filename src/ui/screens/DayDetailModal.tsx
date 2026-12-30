@@ -1,3 +1,4 @@
+import { useTheme } from '../ThemeProvider.tsx';
 import { Preview, Cover } from '../Media.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import type {
   ClipVersionItemViewModel,
   DayDetailViewModel,
 } from '../../presentation/dayDetailViewModel.ts';
-import { BADGE_TONE_COLORS, COLORS, RADII, SPACING } from '../theme.ts';
+import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface DayDetailModalProps {
   readonly visible: boolean;
@@ -21,6 +22,8 @@ export interface DayDetailModalProps {
 }
 
 export function DayDetailModal(props: DayDetailModalProps) {
+  const { mode, badges } = useTheme();
+  const styles = sheets[mode];
   const [pendingDelete, setPendingDelete] = useState<ClipVersionItemViewModel | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -34,7 +37,7 @@ export function DayDetailModal(props: DayDetailModalProps) {
     model.versions.find((v) => v.id === previewId) ??
     model.versions.find((v) => v.isActive) ??
     model.versions.find((v) => v.previewUri);
-  const tone = BADGE_TONE_COLORS[model.badgeTone];
+  const tone = badges[model.badgeTone];
 
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
@@ -170,95 +173,97 @@ export function DayDetailModal(props: DayDetailModalProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-  },
-  sheet: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.lg,
-    padding: SPACING.lg,
-    gap: SPACING.md,
-  },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  dateTitle: { color: COLORS.textPrimary, fontSize: 18, fontWeight: '700' },
-  badge: {
-    marginTop: SPACING.xs,
-    borderRadius: RADII.sm,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 2,
-  },
-  badgeText: { fontSize: 14, fontWeight: '600' },
-  closeButton: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 11,
-    borderRadius: RADII.sm,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-  },
-  closeButtonText: { color: COLORS.textSecondary, fontSize: 13 },
-  message: { color: COLORS.textSecondary, fontSize: 13 },
-  list: { flexShrink: 1, width: '100%' },
-  versionCard: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    marginBottom: SPACING.sm,
-    gap: SPACING.xs,
-  },
-  versionCardActive: { borderColor: COLORS.success },
-  versionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  versionTitle: { flex: 1, color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
-  activeTag: { color: COLORS.success, fontSize: 14, fontWeight: '700' },
-  versionMeta: { color: COLORS.textSecondary, fontSize: 14 },
-  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.xs },
-  primaryButton: {
-    backgroundColor: COLORS.accent,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 11,
-    borderRadius: RADII.sm,
-  },
-  primaryButtonText: { color: COLORS.accentText, fontSize: 14, fontWeight: '600' },
-  secondaryButton: {
-    backgroundColor: COLORS.surface,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 11,
-    borderRadius: RADII.sm,
-  },
-  secondaryButtonText: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
-  dangerOutlineButton: {
-    borderColor: COLORS.danger,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 11,
-    borderRadius: RADII.sm,
-  },
-  dangerOutlineText: { color: COLORS.danger, fontSize: 14, fontWeight: '600' },
-  dangerButton: {
-    backgroundColor: COLORS.danger,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 11,
-    borderRadius: RADII.sm,
-  },
-  confirmBox: {
-    backgroundColor: '#FFE4E4',
-    borderColor: COLORS.danger,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    gap: SPACING.sm,
-  },
-  confirmText: { color: COLORS.danger, fontSize: 13, fontWeight: '600' },
-  addVersionButton: {
-    backgroundColor: COLORS.accent,
-    borderRadius: RADII.md,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-  },
-});
+const sheets = themedStyles((colors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.lg,
+      padding: SPACING.lg,
+      gap: SPACING.md,
+    },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    dateTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '700' },
+    badge: {
+      marginTop: SPACING.xs,
+      borderRadius: RADII.sm,
+      paddingHorizontal: SPACING.sm,
+      paddingVertical: 2,
+    },
+    badgeText: { fontSize: 14, fontWeight: '600' },
+    closeButton: {
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 11,
+      borderRadius: RADII.sm,
+      borderColor: colors.border,
+      borderWidth: 1,
+    },
+    closeButtonText: { color: colors.textSecondary, fontSize: 13 },
+    message: { color: colors.textSecondary, fontSize: 13 },
+    list: { flexShrink: 1, width: '100%' },
+    versionCard: {
+      backgroundColor: colors.surfaceElevated,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: RADII.md,
+      padding: SPACING.md,
+      marginBottom: SPACING.sm,
+      gap: SPACING.xs,
+    },
+    versionCardActive: { borderColor: colors.success },
+    versionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    versionTitle: { flex: 1, color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+    activeTag: { color: colors.success, fontSize: 14, fontWeight: '700' },
+    versionMeta: { color: colors.textSecondary, fontSize: 14 },
+    actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.xs },
+    primaryButton: {
+      backgroundColor: colors.accent,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 11,
+      borderRadius: RADII.sm,
+    },
+    primaryButtonText: { color: colors.accentText, fontSize: 14, fontWeight: '600' },
+    secondaryButton: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderWidth: 1,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 11,
+      borderRadius: RADII.sm,
+    },
+    secondaryButtonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+    dangerOutlineButton: {
+      borderColor: colors.danger,
+      borderWidth: 1,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 11,
+      borderRadius: RADII.sm,
+    },
+    dangerOutlineText: { color: colors.danger, fontSize: 14, fontWeight: '600' },
+    dangerButton: {
+      backgroundColor: colors.danger,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 11,
+      borderRadius: RADII.sm,
+    },
+    confirmBox: {
+      backgroundColor: colors.dangerSurface,
+      borderColor: colors.danger,
+      borderWidth: 1,
+      borderRadius: RADII.md,
+      padding: SPACING.md,
+      gap: SPACING.sm,
+    },
+    confirmText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
+    addVersionButton: {
+      backgroundColor: colors.accent,
+      borderRadius: RADII.md,
+      paddingVertical: SPACING.md,
+      alignItems: 'center',
+    },
+  }),
+);

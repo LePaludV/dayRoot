@@ -1,3 +1,4 @@
+import { useTheme } from './ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEvent } from 'expo';
 import { Image } from 'expo-image';
@@ -5,7 +6,7 @@ import { createVideoPlayer, useVideoPlayer, VideoView, type VideoThumbnail } fro
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { toExpoUri } from '../infra/cloud/expoFileTransfer.ts';
-import { COLORS, RADII } from './theme.ts';
+import { RADII } from './theme.ts';
 
 // Un seul décodeur de vignettes à la fois, même sur un mois complet.
 let queue = Promise.resolve();
@@ -56,6 +57,7 @@ export function Preview({
   muted?: boolean;
   film?: boolean;
 }) {
+  const { colors } = useTheme();
   const player = useVideoPlayer(toExpoUri(uri));
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   useEffect(() => {
@@ -89,7 +91,7 @@ export function Preview({
         height: start === undefined ? 240 : '100%',
         borderRadius: start === undefined ? RADII.md : 0,
         overflow: 'hidden',
-        backgroundColor: COLORS.textPrimary,
+        backgroundColor: colors.video,
       }}
     >
       <VideoView

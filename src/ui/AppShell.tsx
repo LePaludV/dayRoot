@@ -1,5 +1,7 @@
+import { useTheme } from './ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import { useCallback, useEffect, useState } from 'react';
+import { JournalMaintenance, type MaintenanceProps } from './JournalMaintenance.tsx';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { assertDateIso } from '../domain/filename.ts';
@@ -14,7 +16,7 @@ import { ClipEditorScreen, type PickedMedia } from './screens/ClipEditorScreen.t
 import { CompilationScreen } from './screens/CompilationScreen.tsx';
 import { DayDetailModal } from './screens/DayDetailModal.tsx';
 import { SettingsScreen } from './screens/SettingsScreen.tsx';
-import { COLORS, SPACING } from './theme.ts';
+import { themedStyles, SPACING } from './theme.ts';
 
 function report(error: unknown) {
   Alert.alert('Day Root', error instanceof Error ? error.message : 'Opération impossible.');
@@ -22,7 +24,15 @@ function report(error: unknown) {
 
 type ActiveTab = 'calendar' | 'compile' | 'settings';
 
+export interface FilmControls {
+  prepareFilm(): void;
+  filmProgress(): number;
+  cancelFilm(): void;
+  saveFilm(path: string): Promise<void>;
+}
 export interface AppShellProps {
+  readonly filmControls: FilmControls;
+  readonly maintenance: Omit<MaintenanceProps, 'summary'>;
   readonly revision: number;
   readonly onJobsQueued: () => void;
   readonly controller: JournalController;
@@ -42,6 +52,8 @@ const EMPTY_SYNC_SUMMARY: SyncStatusSummary = {
 };
 
 export function AppShell(props: AppShellProps) {
+  const { mode, colors } = useTheme();
+  const styles = sheets[mode];
   const initialYear = Number(props.todayIso.slice(0, 4));
   const initialMonth = Number(props.todayIso.slice(5, 7));
 
@@ -56,6 +68,9 @@ export function AppShell(props: AppShellProps) {
   const [editingDate, setEditingDate] = useState<DateIso | null>(null);
   const [settingsModel, setSettingsModel] = useState<SettingsViewModel | null>(null);
   const [preflightModel, setPreflightModel] = useState<CompilationPreflightViewModel | null>(null);
+  const [progress, setProgress] = useState(-1);
+  const cancelled = useRef(false);
+  const [saving, setSaving] = useState(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
   const monthStart = assertDateIso(
@@ -70,12 +85,15 @@ export function AppShell(props: AppShellProps) {
   const [start, end] = customRange ?? [monthStart, monthEnd];
   const [film, setFilm] = useState<{ uri: string; filename: string } | null>(null);
   const [retry, setRetry] = useState(0);
+  const generation = useRef(0);
   const refresh = useCallback(async () => {
+    const current = ++generation.current;
     const [nextCalendar, nextSync, nextSettings] = await Promise.all([
       props.controller.loadMonth(yearMonth.year, yearMonth.month, props.todayIso),
       props.controller.getSyncStatusSummary(),
       props.controller.loadSettings(),
     ]);
+    if (current !== generation.current) return;
     setCalendarModel(nextCalendar);
     setSyncSummary(nextSync);
     setSettingsModel(nextSettings);
@@ -88,7 +106,7 @@ export function AppShell(props: AppShellProps) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: vérification manuelle du film
   useEffect(() => {
-    if (!calendarModel || tab !== 'compile') return;
+    if (film || isExporting || !calendarModel || tab !== 'compile') return;
     let current = true;
     setPreflightModel(null);
     setFilm(null);
@@ -103,7 +121,12 @@ export function AppShell(props: AppShellProps) {
     return () => {
       current = false;
     };
-  }, [tab, props.controller, start, end, calendarModel, retry]);
+  }, [tab, props.controller, start, end, calendarModel, retry, film, isExporting]);
+  useEffect(() => {
+    if (!isExporting) return;
+    const timer = setInterval(() => setProgress(props.filmControls.filmProgress()), 200);
+    return () => clearInterval(timer);
+  }, [isExporting, props.filmControls]);
 
   const refreshAfterQueue = async () => {
     props.onJobsQueued();
@@ -132,11 +155,12 @@ export function AppShell(props: AppShellProps) {
         {tab === 'calendar' && calendarModel !== null ? (
           <CalendarScreen
             model={calendarModel}
+            connected={props.maintenance.connected}
             syncSummary={syncSummary}
             onPrevMonth={() => setYearMonth((prev) => shiftYearMonth(prev.year, prev.month, -1))}
             onNextMonth={() => setYearMonth((prev) => shiftYearMonth(prev.year, prev.month, 1))}
             onPressDay={(dateIso) => {
-              void props.controller.openDay(dateIso).then(setSelectedDay);
+              void props.controller.openDay(dateIso).then(setSelectedDay).catch(report);
             }}
             onPressQuickAdd={(dateIso) => setEditingDate(dateIso)}
             onFilm={() => {
@@ -163,12 +187,30 @@ export function AppShell(props: AppShellProps) {
               setRetry((n) => n + 1);
             }}
             model={preflightModel}
+            progress={progress}
+            onCancel={() => {
+              cancelled.current = true;
+              props.filmControls.cancelFilm();
+            }}
+            saving={saving}
+            onSave={() => {
+              if (!film || saving) return;
+              setSaving(true);
+              void props.filmControls
+                .saveFilm(film.uri)
+                .then(() => Alert.alert('Day Root', 'Film enregistré dans la galerie.'))
+                .catch(report)
+                .finally(() => setSaving(false));
+            }}
             isExporting={isExporting}
             film={film?.uri ?? null}
             onShare={() => {
               if (film) props.onShareCompilation(film.uri, film.filename);
             }}
-            onRunPreflight={() => setRetry((n) => n + 1)}
+            onRunPreflight={() => {
+              setFilm(null);
+              setRetry((n) => n + 1);
+            }}
             onDownloadMissing={(dates) => {
               void (async () => {
                 for (const dateIso of dates) {
@@ -183,13 +225,23 @@ export function AppShell(props: AppShellProps) {
               })().catch(report);
             }}
             onExport={(policy) => {
+              if (!props.filmControls.prepareFilm) {
+                report(new Error('Installe la version native 0.3 pour exporter.'));
+                return;
+              }
+              cancelled.current = false;
+              props.filmControls.prepareFilm();
+              setProgress(-1);
               setIsExporting(true);
               void props.controller
                 .runCompilation(start, end, policy)
                 .then((result) => {
-                  setFilm({ uri: result.outputStagingUri, filename: result.outputFilename });
+                  if (!cancelled.current)
+                    setFilm({ uri: result.outputStagingUri, filename: result.outputFilename });
                 })
-                .catch(report)
+                .catch((error) => {
+                  if (!cancelled.current) report(error);
+                })
                 .finally(() => setIsExporting(false));
             }}
           />
@@ -197,13 +249,16 @@ export function AppShell(props: AppShellProps) {
 
         {tab === 'settings' && settingsModel !== null ? (
           <SettingsScreen
+            busy={props.maintenance.busy}
             model={settingsModel}
             onChangeOrientation={(mode) => {
-              void props.controller.setOrientation(mode).then(setSettingsModel);
+              void props.controller.setOrientation(mode).then(setSettingsModel).catch(report);
             }}
             onSelectRootFolder={props.onSelectRootFolder}
             onConnectProvider={props.onConnectProvider}
-          />
+          >
+            <JournalMaintenance {...props.maintenance} summary={syncSummary} />
+          </SettingsScreen>
         ) : null}
       </View>
 
@@ -217,11 +272,12 @@ export function AppShell(props: AppShellProps) {
         ).map(([key, icon, label]) => (
           <Pressable
             key={key}
-            disabled={isExporting}
+            disabled={isExporting || saving}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === key }}
             style={styles.tabItem}
             onPress={() => {
+              if (key !== tab) setFilm(null);
               if (key === 'compile' && tab !== 'compile') setRange(null);
               setTab(key);
             }}
@@ -229,7 +285,7 @@ export function AppShell(props: AppShellProps) {
             <Icon
               name={icon}
               size={23}
-              color={tab === key ? COLORS.accent : COLORS.textSecondary}
+              color={tab === key ? colors.accent : colors.textSecondary}
             />
             <Text style={tab === key ? styles.tabTextActive : styles.tabText}>{label}</Text>
           </Pressable>
@@ -242,13 +298,16 @@ export function AppShell(props: AppShellProps) {
         model={selectedDay}
         onClose={() => setSelectedDay(null)}
         onSelectActive={(dateIso, clipId) => {
-          void props.controller.selectActiveClip(dateIso, clipId).then((nextDetail) => {
-            setSelectedDay(nextDetail);
-            return refresh();
-          });
+          void props.controller
+            .selectActiveClip(dateIso, clipId)
+            .then((nextDetail) => {
+              setSelectedDay(nextDetail);
+              return refresh();
+            })
+            .catch(report);
         }}
         onRequestDownload={(clipId) => {
-          void props.controller.requestCloudDownload(clipId).then(refreshAfterQueue);
+          void props.controller.requestCloudDownload(clipId).then(refreshAfterQueue).catch(report);
         }}
         onAddVersion={(dateIso) => {
           setSelectedDay(null);
@@ -265,24 +324,27 @@ export function AppShell(props: AppShellProps) {
             .then(() => {
               setSelectedDay(null);
               return refresh();
-            });
+            })
+            .catch(report);
         }}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.bg },
-  body: { flex: 1 },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.bg,
-    borderColor: COLORS.border,
-    borderTopWidth: 1,
-    paddingVertical: SPACING.sm,
-  },
-  tabItem: { flex: 1, gap: 4, alignItems: 'center', paddingVertical: SPACING.xs },
-  tabText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '600' },
-  tabTextActive: { color: COLORS.accent, fontSize: 13, fontWeight: '700' },
-});
+const sheets = themedStyles((colors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    body: { flex: 1 },
+    tabBar: {
+      flexDirection: 'row',
+      backgroundColor: colors.bg,
+      borderColor: colors.border,
+      borderTopWidth: 1,
+      paddingVertical: SPACING.sm,
+    },
+    tabItem: { flex: 1, gap: 4, alignItems: 'center', paddingVertical: SPACING.xs },
+    tabText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+    tabTextActive: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  }),
+);

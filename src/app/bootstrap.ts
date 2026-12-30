@@ -100,6 +100,11 @@ export async function bootstrapApp(
   const driver = new ExpoSqlDriver(adapters.database);
   await runMigrations(driver);
   const repo = new SqliteIndexRepo(driver);
+  // Aucun worker actif pendant le démarrage ou le changement de dossier.
+  await driver.run(
+    "UPDATE sync_jobs SET status = 'queued', next_run_at = ? WHERE status = 'running'",
+    [clock.now()],
+  );
 
   // Garantit l'existence des lignes cloud_providers par défaut sans jamais y stocker de secret.
   if ((await repo.getProvider('kdrive')) === null) {

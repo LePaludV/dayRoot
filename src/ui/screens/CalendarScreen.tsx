@@ -1,3 +1,4 @@
+import { useTheme } from '../ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
 import { DateSelector } from '../DateSelector.tsx';
@@ -7,10 +8,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CloudProviderId, DateIso } from '../../domain/models.ts';
 import type { MonthCalendarViewModel } from '../../presentation/calendarViewModel.ts';
 import type { SyncStatusSummary } from '../../presentation/journalController.ts';
-import { COLORS, RADII, SPACING } from '../theme.ts';
+import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface CalendarScreenProps {
   readonly model: MonthCalendarViewModel;
+  readonly connected: boolean;
   readonly syncSummary: SyncStatusSummary;
   readonly todayIso: DateIso;
   readonly onJump: (date: DateIso) => void;
@@ -24,6 +26,8 @@ export interface CalendarScreenProps {
 }
 
 export function CalendarScreen(props: CalendarScreenProps) {
+  const { mode, colors } = useTheme();
+  const s = sheets[mode];
   const [jump, setJump] = useState(false);
   const { model, syncSummary } = props;
 
@@ -33,13 +37,13 @@ export function CalendarScreen(props: CalendarScreenProps) {
   const filled = model.stats.filledDays;
   const open = (cell: (typeof current)[number]) =>
     cell.clipCount ? props.onPressDay(cell.dateIso) : props.onPressQuickAdd(cell.dateIso);
-  const pending = syncSummary.queuedCount + syncSummary.retryCount;
+  const pending = props.connected ? syncSummary.queuedCount + syncSummary.retryCount : 0;
   const issues = syncSummary.failedCount + syncSummary.authRequiredProviders.length;
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.row}>
-          <Icon name="sprout-outline" size={27} color={COLORS.accent} />
+          <Icon name="sprout-outline" size={27} color={colors.accent} />
           <Text style={s.brand}>Day Root</Text>
           <Pressable
             accessibilityLabel="Réglages de synchronisation"
@@ -51,13 +55,13 @@ export function CalendarScreen(props: CalendarScreenProps) {
                 issues ? 'cloud-alert-outline' : pending ? 'cloud-sync-outline' : 'cloud-outline'
               }
               size={22}
-              color={issues ? COLORS.danger : COLORS.textPrimary}
+              color={issues ? colors.danger : colors.textPrimary}
             />
           </Pressable>
         </View>
         {syncSummary.authRequiredProviders.map((id) => (
           <Pressable key={id} onPress={() => props.onPressReconnectProvider(id)}>
-            <Text style={{ color: COLORS.warning }}>
+            <Text style={{ color: colors.warning }}>
               Reconnecter {id === 'kdrive' ? 'kDrive' : 'Google Drive'} →
             </Text>
           </Pressable>
@@ -85,7 +89,7 @@ export function CalendarScreen(props: CalendarScreenProps) {
             />
           )}
           <Pressable onPress={props.onFilm} style={s.pill} accessibilityLabel="Film du mois">
-            <Icon name="movie-open-outline" size={19} color={COLORS.textPrimary} />
+            <Icon name="movie-open-outline" size={19} color={colors.textPrimary} />
             <Text style={s.bold}>{filled} s</Text>
           </Pressable>
         </View>
@@ -99,10 +103,10 @@ export function CalendarScreen(props: CalendarScreenProps) {
             style={s.arrow}
             onPress={props.onPrevMonth}
           >
-            <Icon name="chevron-left" color={COLORS.textPrimary} size={24} />
+            <Icon name="chevron-left" color={colors.textPrimary} size={24} />
           </Pressable>
           <Pressable accessibilityLabel="Mois suivant" style={s.arrow} onPress={props.onNextMonth}>
-            <Icon name="chevron-right" color={COLORS.textPrimary} size={24} />
+            <Icon name="chevron-right" color={colors.textPrimary} size={24} />
           </Pressable>
         </View>
         <View style={s.week}>
@@ -173,7 +177,7 @@ export function CalendarScreen(props: CalendarScreenProps) {
               <Icon
                 name={featured.clipCount ? 'movie-outline' : 'plus'}
                 size={24}
-                color={COLORS.accent}
+                color={colors.accent}
               />
               {featured.previewUri && <Cover key={featured.previewUri} uri={featured.previewUri} />}
             </View>
@@ -188,7 +192,7 @@ export function CalendarScreen(props: CalendarScreenProps) {
                     : 'Ajouter un souvenir'}
               </Text>
             </View>
-            <Icon name="chevron-right" size={21} color={COLORS.textSecondary} />
+            <Icon name="chevron-right" size={21} color={colors.textSecondary} />
           </Pressable>
         )}
         {pending + syncSummary.failedCount > 0 && (
@@ -199,8 +203,8 @@ export function CalendarScreen(props: CalendarScreenProps) {
       </ScrollView>
       {today && (
         <Pressable onPress={() => props.onPressQuickAdd(today.dateIso)} style={s.add}>
-          <Icon name="plus" size={21} color="white" />
-          <Text style={{ fontSize: 16, fontWeight: '600', color: 'white' }}>
+          <Icon name="plus" size={21} color={colors.accentText} />
+          <Text style={{ fontSize: 16, fontWeight: '600', color: colors.accentText }}>
             Ajouter une seconde
           </Text>
         </Pressable>
@@ -208,82 +212,84 @@ export function CalendarScreen(props: CalendarScreenProps) {
     </View>
   );
 }
-const s = StyleSheet.create({
-  content: { padding: SPACING.lg, paddingBottom: 24 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brand: {
-    fontSize: 21,
-    letterSpacing: -0.7,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    flex: 1,
-  },
-  title: {
-    fontSize: 31,
-    fontWeight: '700',
-    letterSpacing: -1.3,
-    color: COLORS.textPrimary,
-    flex: 1,
-    marginTop: 18,
-    marginBottom: 6,
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 11,
-    minHeight: 42,
-    backgroundColor: COLORS.surface,
-    borderRadius: 30,
-  },
-  arrow: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center' },
-  bold: { fontSize: 14, fontWeight: '600', color: COLORS.textPrimary },
-  sub: { fontSize: 13, color: COLORS.textSecondary, marginTop: 3 },
-  week: { flexDirection: 'row', gap: 5, marginTop: 5 },
-  weekday: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    fontWeight: '600',
-    marginVertical: 5,
-  },
-  day: {
-    flex: 1,
-    aspectRatio: 0.84,
-    minHeight: 46,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  today: { outlineWidth: 2, outlineOffset: 1, outlineColor: COLORS.accent },
-  tile: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#487e70',
-    borderRadius: RADII.sm,
-    overflow: 'hidden',
-  },
-  overlay: { flex: 1, backgroundColor: '#081a1844', padding: 4, justifyContent: 'space-between' },
-  thumb: {
-    width: 60,
-    height: 54,
-    backgroundColor: COLORS.surface,
-    borderRadius: 11,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 4,
-  },
-  add: {
-    margin: 16,
-    marginTop: 8,
-    borderRadius: 16,
-    backgroundColor: COLORS.accent,
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-});
+const sheets = themedStyles((colors) =>
+  StyleSheet.create({
+    content: { padding: SPACING.lg, paddingBottom: 24 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    brand: {
+      fontSize: 21,
+      letterSpacing: -0.7,
+      fontWeight: '700',
+      color: colors.textPrimary,
+      flex: 1,
+    },
+    title: {
+      fontSize: 31,
+      fontWeight: '700',
+      letterSpacing: -1.3,
+      color: colors.textPrimary,
+      flex: 1,
+      marginTop: 18,
+      marginBottom: 6,
+    },
+    pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 11,
+      minHeight: 42,
+      backgroundColor: colors.surface,
+      borderRadius: 30,
+    },
+    arrow: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center' },
+    bold: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+    sub: { fontSize: 13, color: colors.textSecondary, marginTop: 3 },
+    week: { flexDirection: 'row', gap: 5, marginTop: 5 },
+    weekday: {
+      flex: 1,
+      textAlign: 'center',
+      fontSize: 12,
+      color: colors.textSecondary,
+      fontWeight: '600',
+      marginVertical: 5,
+    },
+    day: {
+      flex: 1,
+      aspectRatio: 0.84,
+      minHeight: 46,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    today: { outlineWidth: 2, outlineOffset: 1, outlineColor: colors.accent },
+    tile: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: '#487e70',
+      borderRadius: RADII.sm,
+      overflow: 'hidden',
+    },
+    overlay: { flex: 1, backgroundColor: '#081a1844', padding: 4, justifyContent: 'space-between' },
+    thumb: {
+      width: 60,
+      height: 54,
+      backgroundColor: colors.surface,
+      borderRadius: 11,
+      overflow: 'hidden',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 4,
+    },
+    add: {
+      margin: 16,
+      marginTop: 8,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+      minHeight: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+  }),
+);

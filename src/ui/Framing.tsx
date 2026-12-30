@@ -1,7 +1,8 @@
+import { useTheme } from './ThemeProvider.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, View, type GestureResponderEvent } from 'react-native';
 import { clampEdit, type ClipEdit } from '../domain/mediaProfile.ts';
-import { COLORS, RADII } from './theme.ts';
+import { RADII } from './theme.ts';
 
 function position(event: GestureResponderEvent) {
   const [a, b] = event.nativeEvent.touches;
@@ -25,6 +26,7 @@ export function Framing({
   portrait: boolean;
   animate: boolean;
 }) {
+  const { colors } = useTheme();
   const motion = useRef(new Animated.Value(1)).current;
   const origin = useRef<{ x: number; y: number; distance: number; edit: ClipEdit } | null>(null);
   const [width, setWidth] = useState(320);
@@ -56,7 +58,7 @@ export function Framing({
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       style={{
         alignItems: 'center',
-        backgroundColor: COLORS.surface,
+        backgroundColor: colors.surface,
         borderRadius: RADII.md,
         overflow: 'hidden',
       }}

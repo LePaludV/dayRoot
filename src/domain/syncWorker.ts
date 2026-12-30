@@ -69,10 +69,74 @@ export class SyncWorker {
     return execution;
   }
 
-  async enqueueRemoteScan(
-    providerId: CloudProviderId,
-    bucketKey: string,
-  ): Promise<SyncJobRecord> {
+  async drain(onBatch?: (result: ProcessQueueResult) => void): Promise<void> {
+    await this.waitForIdle();
+    while (!this.stopped) {
+      const batch = await this.runOnce();
+      if (batch.processed) onBatch?.(batch);
+      if (batch.processed < this.batchLimit) break;
+    }
+  }
+
+  async countUnfinished(type: 'UPLOAD' | 'DOWNLOAD', requested: ReadonlySet<string>) {
+    const complete = (await this.repo.listAllClips()).filter(
+      (c) =>
+        requested.has(c.id) && !c.metaConflict && (type === 'DOWNLOAD' ? c.isLocal : c.isRemote),
+    );
+    return requested.size - complete.length;
+  }
+
+  // Opération manuelle uniquement. On exclut les conflits et les copies déjà présentes.
+  async planTransfers(type: 'UPLOAD' | 'DOWNLOAD') {
+    const providers = (await this.repo.listProviders())
+      .filter((p) => p.enabled && p.status === 'ok')
+      .map((p) => p.id);
+    const clips = (await this.repo.listAllClips()).filter(
+      (c) =>
+        !c.metaConflict &&
+        (type === 'DOWNLOAD'
+          ? !c.isLocal &&
+            c.isRemote &&
+            c.remoteFileId &&
+            c.remoteProvider &&
+            providers.includes(c.remoteProvider)
+          : providers.length > 0 && c.isLocal && c.localUri && !c.isRemote),
+    );
+    return {
+      clips,
+      bytes: clips.reduce(
+        (n, c) => n + ((type === 'DOWNLOAD' ? c.remoteSizeBytes : c.sizeBytes) ?? 0),
+        0,
+      ),
+    };
+  }
+
+  async queueTransfers(type: 'UPLOAD' | 'DOWNLOAD', approvedIds: ReadonlySet<string>) {
+    const { clips } = await this.planTransfers(type);
+    for (const clip of clips) {
+      if (!approvedIds.has(clip.id) || this.stopped) continue;
+      const now = this.clock.now();
+      const provider = type === 'DOWNLOAD' ? (clip.remoteProvider ?? 'kdrive') : 'kdrive';
+      await this.repo.enqueueJob({
+        id: this.idGenerator.nextId(),
+        idempotencyKey: `${type.toLowerCase()}:${clip.id}`,
+        type,
+        clipId: clip.id,
+        dateIso: clip.dateIso,
+        primaryProvider: provider,
+        fallbackProvider: type === 'UPLOAD' ? 'gdrive' : null,
+        activeProvider: type === 'DOWNLOAD' ? provider : null,
+        status: 'queued',
+        attempts: 0,
+        nextRunAt: now,
+        lastError: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+
+  async enqueueRemoteScan(providerId: CloudProviderId, bucketKey: string): Promise<SyncJobRecord> {
     const now = this.clock.now();
     return this.repo.enqueueJob({
       id: this.idGenerator.nextId(),

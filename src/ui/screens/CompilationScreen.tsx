@@ -1,14 +1,26 @@
+import { useTheme } from '../ThemeProvider.tsx';
 import { useState } from 'react';
 import { assertDateIso } from '../../domain/filename.ts';
 import { DateSelector } from '../DateSelector.tsx';
 import { Preview, Cover } from '../Media.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import type { CompilationPolicy } from '../../domain/compileVideoUseCase.ts';
 import type { DateIso } from '../../domain/models.ts';
-import { changeFilmDate, type CompilationPreflightViewModel } from '../../presentation/compilationViewModel.ts';
-import { COLORS, RADII, SPACING } from '../theme.ts';
+import {
+  changeFilmDate,
+  type CompilationPreflightViewModel,
+} from '../../presentation/compilationViewModel.ts';
+import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface CompilationScreenProps {
   readonly model: CompilationPreflightViewModel | null;
@@ -17,6 +29,10 @@ export interface CompilationScreenProps {
   readonly onRange: (range: readonly [DateIso, DateIso]) => void;
   readonly film: string | null;
   readonly onShare: () => void;
+  readonly progress: number;
+  readonly onCancel: () => void;
+  readonly onSave: () => void;
+  readonly saving: boolean;
   readonly isExporting: boolean;
   readonly onRunPreflight: () => void;
   readonly onDownloadMissing: (dates: readonly DateIso[]) => void;
@@ -24,6 +40,8 @@ export interface CompilationScreenProps {
 }
 
 export function CompilationScreen(props: CompilationScreenProps) {
+  const { mode, colors } = useTheme();
+  const styles = sheets[mode];
   const { model, range, monthRange } = props;
   const [picker, setPicker] = useState<0 | 1 | null>(null);
   const covers = model?.covers ?? [];
@@ -44,11 +62,11 @@ export function CompilationScreen(props: CompilationScreenProps) {
         <Text style={styles.title}>Mon film</Text>
         <Pressable
           accessibilityLabel="Vérifier les clips"
-          disabled={props.isExporting}
+          disabled={props.isExporting || props.saving}
           onPress={props.onRunPreflight}
           style={{ padding: 12 }}
         >
-          <Icon name="refresh" color={COLORS.accent} size={24} />
+          <Icon name="refresh" color={colors.accent} size={24} />
         </Pressable>
       </View>
       <View style={styles.row}>
@@ -60,11 +78,11 @@ export function CompilationScreen(props: CompilationScreenProps) {
         ).map(([label, period]) => (
           <Pressable
             key={label}
-            disabled={props.isExporting}
-            style={[styles.period, same(period) && { backgroundColor: COLORS.accent }]}
+            disabled={props.isExporting || props.saving}
+            style={[styles.period, same(period) && { backgroundColor: colors.accent }]}
             onPress={() => props.onRange(period)}
           >
-            <Text style={[styles.bold, same(period) && { color: 'white' }]}>{label}</Text>
+            <Text style={[styles.bold, same(period) && { color: colors.accentText }]}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -72,7 +90,7 @@ export function CompilationScreen(props: CompilationScreenProps) {
         {([0, 1] as const).map((index) => (
           <Pressable
             key={index}
-            disabled={props.isExporting}
+            disabled={props.isExporting || props.saving}
             onPress={() => setPicker(index)}
             style={[styles.period, { alignItems: 'flex-start', gap: 4 }]}
           >
@@ -106,7 +124,7 @@ export function CompilationScreen(props: CompilationScreenProps) {
               name="movie-open-outline"
               style={{ alignSelf: 'center' }}
               size={54}
-              color={COLORS.accent}
+              color={colors.accent}
             />
           )}
         </View>
@@ -130,7 +148,7 @@ export function CompilationScreen(props: CompilationScreenProps) {
               ([icon, title, n], i) =>
                 (i < 2 || n > 0) && (
                   <View key={title} style={styles.row}>
-                    <Icon name={icon} color={i < 2 ? COLORS.accent : COLORS.warning} size={21} />
+                    <Icon name={icon} color={i < 2 ? colors.accent : colors.warning} size={21} />
                     <Text style={[styles.detail, { flex: 1 }]}>{title}</Text>
                     <Text style={styles.bold}>{n}</Text>
                   </View>
@@ -156,27 +174,61 @@ export function CompilationScreen(props: CompilationScreenProps) {
             </Text>
           )}
           <View style={{ flex: 1 }} />
-          {props.film ? (
-            <Pressable style={styles.button} onPress={props.onShare}>
-              <Icon name="share-variant-outline" color="white" size={21} />
-              <Text style={[styles.bold, { color: 'white' }]}>Partager le film</Text>
-            </Pressable>
+          {props.isExporting ? (
+            <View style={styles.card}>
+              <View style={styles.row}>
+                <ActivityIndicator color={colors.accent} />
+                <Text style={styles.bold}>
+                  {props.progress < 0 ? 'Montage en cours…' : `Export · ${props.progress} %`}
+                </Text>
+                <Pressable onPress={props.onCancel} hitSlop={12}>
+                  <Text style={[styles.bold, { color: colors.danger }]}>Annuler</Text>
+                </Pressable>
+              </View>
+              {props.progress >= 0 && (
+                <View style={{ height: 6, backgroundColor: colors.border, borderRadius: 3 }}>
+                  <View
+                    style={{
+                      borderRadius: 3,
+                      height: 6,
+                      width: `${props.progress}%`,
+                      backgroundColor: colors.accent,
+                    }}
+                  />
+                </View>
+              )}
+            </View>
+          ) : props.film ? (
+            <>
+              {(Platform.OS !== 'android' || Number(Platform.Version) >= 29) && (
+                <Pressable
+                  disabled={props.saving}
+                  style={[styles.button, { backgroundColor: colors.surface }]}
+                  onPress={props.onSave}
+                >
+                  <Icon name="download-outline" color={colors.accent} size={21} />
+                  <Text style={styles.bold}>
+                    {props.saving ? 'Enregistrement…' : 'Enregistrer dans la galerie'}
+                  </Text>
+                </Pressable>
+              )}
+              <Pressable style={styles.button} onPress={props.onShare}>
+                <Icon name="share-variant-outline" color={colors.accentText} size={21} />
+                <Text style={[styles.bold, { color: colors.accentText }]}>Partager le film</Text>
+              </Pressable>
+            </>
           ) : (
             (model.canExportDirectly || model.canExcludeCloudAndExport) && (
               <Pressable
-                disabled={props.isExporting}
+                disabled={props.isExporting || props.saving}
                 style={styles.button}
                 onPress={() =>
                   props.onExport(model.canExportDirectly ? 'strict' : 'exclude_cloud_only')
                 }
               >
-                <Icon name="movie-open-outline" color="white" size={21} />
-                <Text style={[styles.bold, { color: 'white' }]}>
-                  {props.isExporting
-                    ? 'Export en cours…'
-                    : model.canExportDirectly
-                      ? 'Créer le film'
-                      : 'Exporter les clips locaux'}
+                <Icon name="movie-open-outline" color={colors.accentText} size={21} />
+                <Text style={[styles.bold, { color: colors.accentText }]}>
+                  {model.canExportDirectly ? 'Créer le film' : 'Exporter les clips locaux'}
                 </Text>
               </Pressable>
             )
@@ -188,40 +240,42 @@ export function CompilationScreen(props: CompilationScreenProps) {
     </ScrollView>
   );
 }
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  period: {
-    flex: 1,
-    alignItems: 'center',
-    padding: 12,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.md,
-  },
-  content: { padding: 20, gap: 18, flexGrow: 1 },
-  title: { fontSize: 32, fontWeight: '700', letterSpacing: -1.2, color: COLORS.textPrimary },
-  month: { fontSize: 21, fontWeight: '700', letterSpacing: -0.6, color: COLORS.textPrimary },
-  row: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between' },
-  poster: {
-    height: 210,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'stretch',
-    borderRadius: RADII.md,
-    overflow: 'hidden',
-    backgroundColor: COLORS.surface,
-    gap: 2,
-    paddingTop: 0,
-  },
-  card: { padding: SPACING.lg, borderRadius: RADII.md, backgroundColor: COLORS.surface, gap: 18 },
-  detail: { color: COLORS.textSecondary, fontSize: 15 },
-  bold: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '600' },
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.accent,
-    borderRadius: RADII.md,
-    minHeight: 52,
-    gap: 9,
-  },
-});
+const sheets = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1 },
+    period: {
+      flex: 1,
+      alignItems: 'center',
+      padding: 12,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.md,
+    },
+    content: { padding: 20, gap: 18, flexGrow: 1 },
+    title: { fontSize: 32, fontWeight: '700', letterSpacing: -1.2, color: colors.textPrimary },
+    month: { fontSize: 21, fontWeight: '700', letterSpacing: -0.6, color: colors.textPrimary },
+    row: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between' },
+    poster: {
+      height: 210,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'stretch',
+      borderRadius: RADII.md,
+      overflow: 'hidden',
+      backgroundColor: colors.surface,
+      gap: 2,
+      paddingTop: 0,
+    },
+    card: { padding: SPACING.lg, borderRadius: RADII.md, backgroundColor: colors.surface, gap: 18 },
+    detail: { color: colors.textSecondary, fontSize: 15 },
+    bold: { color: colors.textPrimary, fontSize: 16, fontWeight: '600' },
+    button: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accent,
+      borderRadius: RADII.md,
+      minHeight: 52,
+      gap: 9,
+    },
+  }),
+);

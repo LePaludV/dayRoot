@@ -171,6 +171,13 @@ describe('compileDateRange', () => {
 
     const single = await compileDateRange({ repo, storage, media }, { startDate: d3, endDate: d3 });
     expect(single.includedClipIds).toEqual(['c3']);
+    media.compileClips = async () => {
+      throw new Error('Annulé');
+    };
+    await expect(
+      compileDateRange({ repo, storage, media }, { startDate: d3, endDate: d3 }),
+    ).rejects.toThrow('Annulé');
+    expect(storage.removedStagingUris).toEqual([single.outputStagingUri]);
     expect(single.preflight.cloudOnlyDates).toEqual([]);
     expect((await repo.listDays([d3, d3])).map((day) => day.dateIso)).toEqual([d3]);
     expect((await repo.listAllClips([d1, d2])).map((clip) => clip.dateIso).sort()).toEqual([

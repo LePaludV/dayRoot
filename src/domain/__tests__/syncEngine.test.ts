@@ -4,7 +4,8 @@ import { BunSqlDriver } from '../../infra/db/bunSqlDriver.ts';
 import { runMigrations } from '../../infra/db/migrations.ts';
 import { SqliteIndexRepo } from '../../infra/db/sqliteIndexRepo.ts';
 import { InMemoryStorageAdapter } from '../../infra/storage/storageAdapter.ts';
-import { resolveDayState } from '../dayState.ts';
+import { SyncWorker } from '../syncWorker.ts';
+import { buildCompilationPreflight, resolveDayState } from '../dayState.ts';
 import { assertDateIso } from '../filename.ts';
 import {
   CloudApiError,
@@ -134,6 +135,123 @@ describe('SyncEngine (kDrive -> Google Drive fallback & SQLite queue)', () => {
       lastSyncAt: null,
       status: 'ok',
     });
+  });
+
+  const worker = () =>
+    new SyncWorker({
+      repo,
+      engine: createEngine(),
+      clock: { now: () => now },
+      idGenerator: { nextId: () => `job-${++seq}` },
+    });
+  function seedCloud(days: number) {
+    for (let i = 0; i < days; i++) {
+      const dateIso = assertDateIso(new Date(Date.UTC(2016, 0, 1 + i)).toISOString().slice(0, 10));
+      const name = `${dateIso}.mp4`;
+      kdrive.files.set(name, {
+        name,
+        dateIso,
+        fileId: String(i),
+        versionNum: 1,
+        sizeBytes: 1024,
+        modifiedAt: now,
+      });
+    }
+  }
+
+  it('indexe dix ans de journal sans téléchargement et prépare une année bissextile', async () => {
+    seedCloud(3653);
+    const w = worker();
+    await w.enqueueRemoteScan('kdrive', 'initial');
+    await w.drain();
+    const range = [assertDateIso('2020-01-01'), assertDateIso('2020-12-31')] as const;
+    const preflight = buildCompilationPreflight(
+      ...range,
+      await repo.listDays(range),
+      await repo.listAllClips(range),
+    );
+    expect(preflight.cloudOnlyDates).toHaveLength(366);
+    expect(preflight.readyLocalClips).toHaveLength(0);
+    expect((await w.planTransfers('DOWNLOAD')).clips).toHaveLength(3653);
+    expect(await repo.countJobs()).toEqual({ done: 1 });
+  });
+
+  it('restaure les seuls clips demandés sur plusieurs lots et peut recommencer après une perte locale', async () => {
+    seedCloud(44);
+    const w = worker();
+    await w.enqueueRemoteScan('kdrive', 'initial');
+    await w.drain();
+    const plan = await w.planTransfers('DOWNLOAD');
+    expect(plan.bytes).toBe(44 * 1024);
+    const ids = new Set(plan.clips.slice(0, 43).map((c) => c.id));
+    await w.queueTransfers('DOWNLOAD', ids);
+    await w.queueTransfers('DOWNLOAD', ids);
+    const batches: number[] = [];
+    await w.drain((b) => batches.push(b.succeeded));
+    expect(batches).toEqual([20, 20, 3]);
+    expect((await w.planTransfers('DOWNLOAD')).clips).toHaveLength(1);
+    expect((await w.planTransfers('UPLOAD')).clips).toHaveLength(0);
+    const first = plan.clips[0];
+    if (!first) throw Error('clip absent');
+    await storage.deleteClipFile(first.filename, {
+      clipId: first.id,
+      filename: first.filename,
+      confirmedAt: now,
+      confirmedByUser: true,
+    });
+    await w.enqueueRemoteScan('kdrive', 'rescan');
+    await w.drain();
+    await w.queueTransfers('DOWNLOAD', ids);
+    await w.drain();
+    expect(storage.getRootFile(first.filename)).not.toBeNull();
+    expect((await w.planTransfers('DOWNLOAD')).clips).toHaveLength(1);
+  });
+
+  it('sauvegarde un dossier réindexé sans envoyer la version en conflit ni les clips non sélectionnés', async () => {
+    seedCloud(1);
+    for (const date of ['01', '02', '03']) {
+      storage.seedRootFile(`2016-01-${date}.mp4`, {
+        sha256: 'local-sha',
+        sizeBytes: date === '01' ? 2048 : 1024,
+        durationMs: 1000,
+        width: 1080,
+        height: 1920,
+        hasAudio: true,
+      });
+    }
+    const w = worker();
+    await w.enqueueRemoteScan('kdrive', 'scan');
+    await w.drain();
+    const { clips } = await w.planTransfers('UPLOAD');
+    expect(clips.map((c) => c.dateIso)).toEqual([
+      assertDateIso('2016-01-02'),
+      assertDateIso('2016-01-03'),
+    ]);
+    const ids = new Set(clips.slice(0, 1).map((c) => c.id));
+    await w.queueTransfers('UPLOAD', ids);
+    expect(await w.countUnfinished('UPLOAD', ids)).toBe(1);
+    await w.drain();
+    expect(await w.countUnfinished('UPLOAD', ids)).toBe(0);
+    expect(kdrive.uploadCalls).toBe(1);
+    expect(kdrive.files.get('2016-01-01.mp4')?.sizeBytes).toBe(1024);
+    expect(kdrive.files.has('2016-01-03.mp4')).toBe(false);
+  });
+
+  it('rejette un téléchargement tronqué même sans empreinte distante puis permet une relance', async () => {
+    seedCloud(1);
+    const w = worker();
+    await w.enqueueRemoteScan('kdrive', 'initial');
+    await w.drain();
+    const ids = new Set((await w.planTransfers('DOWNLOAD')).clips.map((c) => c.id));
+    kdrive.downloadPayloadSize = 512;
+    await w.queueTransfers('DOWNLOAD', ids);
+    await w.drain();
+    expect(storage.getRootFile('2016-01-01.mp4')).toBeNull();
+    expect(await repo.countJobs()).toEqual({ done: 1, retry: 1 });
+    kdrive.downloadPayloadSize = 1024;
+    await w.queueTransfers('DOWNLOAD', ids);
+    await w.drain();
+    expect(await repo.countJobs()).toEqual({ done: 2 });
   });
 
   it('calcule un backoff exponentiel avec jitter borné à 3600s', () => {

@@ -2,10 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { CloudApiError } from '../../../domain/models.ts';
 import { InMemoryTokenStore } from '../../auth/secureTokenStore.ts';
-import {
-  GOOGLE_DRIVE_FILE_SCOPE,
-  GoogleDriveAdapter,
-} from '../googleDriveAdapter.ts';
+import { GOOGLE_DRIVE_FILE_SCOPE, GoogleDriveAdapter } from '../googleDriveAdapter.ts';
 import {
   BearerAuthHttpClient,
   type FileTransferPort,
@@ -134,8 +131,16 @@ describe('BearerAuthHttpClient, KDriveAdapter & GoogleDriveAdapter', () => {
         if (url.endsWith('/files/1/directory')) {
           return jsonResponse(200, { data: { id: 99, name: '1SE-Souverain', type: 'dir' } });
         }
+        if (url.endsWith('/files/99/files?page=2'))
+          return jsonResponse(200, {
+            page: 2,
+            pages: 2,
+            data: [{ id: 13, name: '2026-12-24.mp4', type: 'file', size: 12 }],
+          });
         if (url.endsWith('/files/99/files')) {
           return jsonResponse(200, {
+            page: 1,
+            pages: 2,
             data: [
               { id: 10, name: '2026-12-22.mp4', type: 'file', size: 1024, sha256: 'kd-sha' },
               { id: 11, name: 'notes.txt', type: 'file', size: 12 },
@@ -164,7 +169,7 @@ describe('BearerAuthHttpClient, KDriveAdapter & GoogleDriveAdapter', () => {
     expect(folderId).toBe('99');
 
     const clips = await adapter.listClips(folderId);
-    expect(clips).toHaveLength(1);
+    expect(clips).toHaveLength(2);
     expect(clips[0]?.name).toBe('2026-12-22.mp4');
     expect(clips[0]?.sha256).toBe('kd-sha');
 
@@ -173,7 +178,7 @@ describe('BearerAuthHttpClient, KDriveAdapter & GoogleDriveAdapter', () => {
 
     await adapter.downloadClip('10', 'file:///staging/dl.mp4');
     expect([...(store.get('file:///staging/dl.mp4') ?? [])]).toEqual([9, 8, 7]);
-    expect(seenUrls.length).toBe(5);
+    expect(seenUrls.length).toBe(6);
   });
 
   it('GoogleDriveAdapter utilise le scope drive.file, liste en filtrant et uploade en multipart', async () => {

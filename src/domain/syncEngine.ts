@@ -14,6 +14,7 @@ import type {
   RandomSource,
   StorageAdapter,
 } from './ports.ts';
+import { verifyClipMetadata } from './stagingCommit.ts';
 import { reconcileStorageIndex } from './reconciliation.ts';
 
 export const MAX_BACKOFF_MS = 3_600_000;
@@ -99,6 +100,7 @@ function remoteMatchesLocal(clip: ClipRecord, remote: RemoteClipFile): boolean {
   return false;
 }
 
+type Inventories = Map<string, Map<string, RemoteClipFile>>;
 export class SyncEngine {
   private readonly repo: LocalIndexRepo;
   private readonly storage: StorageAdapter;
@@ -136,8 +138,10 @@ export class SyncEngine {
     let retried = 0;
     let failed = 0;
 
+    // Un inventaire par lot et par dossier, mis à jour après chaque envoi.
+    const inventories: Inventories = new Map();
     for (const job of dueJobs) {
-      const outcome = await this.processJob(job);
+      const outcome = await this.processJob(job, inventories);
       if (outcome === 'done') {
         succeeded += 1;
       } else if (outcome === 'retry') {
@@ -155,7 +159,10 @@ export class SyncEngine {
     };
   }
 
-  async processJob(job: SyncJobRecord): Promise<'done' | 'retry' | 'failed'> {
+  async processJob(
+    job: SyncJobRecord,
+    inventories: Inventories = new Map(),
+  ): Promise<'done' | 'retry' | 'failed'> {
     const startedAt = this.clock.now();
     await this.repo.updateJob({
       ...job,
@@ -164,7 +171,7 @@ export class SyncEngine {
     });
 
     if (job.type === 'UPLOAD') {
-      return this.executeUpload(job);
+      return this.executeUpload(job, inventories);
     }
     if (job.type === 'DOWNLOAD') {
       return this.executeDownload(job);
@@ -202,7 +209,10 @@ export class SyncEngine {
     return folderId;
   }
 
-  private async executeUpload(job: SyncJobRecord): Promise<'done' | 'retry' | 'failed'> {
+  private async executeUpload(
+    job: SyncJobRecord,
+    inventories: Inventories,
+  ): Promise<'done' | 'retry' | 'failed'> {
     if (job.clipId === null) {
       return this.failJob(job, 'UPLOAD job sans clipId.');
     }
@@ -212,6 +222,7 @@ export class SyncEngine {
       return this.failJob(job, `Clip local introuvable pour upload : ${job.clipId}.`);
     }
 
+    if (clip.metaConflict) return this.failJob(job, 'Conflit entre les copies locale et distante.');
     // Idempotence : si déjà distant sur l'un des fournisseurs sans conflit, terminer.
     if (clip.isRemote && !clip.metaConflict) {
       await this.markJobDone(job, clip.remoteProvider ?? job.primaryProvider);
@@ -246,7 +257,7 @@ export class SyncEngine {
     }
 
     try {
-      await this.uploadViaProvider(candidateProvider, clip);
+      await this.uploadViaProvider(candidateProvider, clip, inventories);
       await this.markJobDone(job, candidateProvider);
       return 'done';
     } catch (error) {
@@ -274,7 +285,7 @@ export class SyncEngine {
             reason: 'auth_required',
           });
           try {
-            await this.uploadViaProvider(job.fallbackProvider, clip);
+            await this.uploadViaProvider(job.fallbackProvider, clip, inventories);
             await this.markJobDone(job, job.fallbackProvider);
             return 'done';
           } catch (fallbackError) {
@@ -306,6 +317,7 @@ export class SyncEngine {
   private async uploadViaProvider(
     providerId: CloudProviderId,
     clip: ClipRecord,
+    inventories: Inventories,
   ): Promise<void> {
     const adapter = this.providers[providerId];
     if (adapter === undefined) {
@@ -316,8 +328,13 @@ export class SyncEngine {
     }
 
     const folderId = await this.resolveRootFolderId(providerId, adapter);
-    const existingRemoteClips = await adapter.listClips(folderId);
-    const sameNameRemote = existingRemoteClips.find((remote) => remote.name === clip.filename);
+    const key = `${providerId}:${folderId}`;
+    let inventory = inventories.get(key);
+    if (!inventory) {
+      inventory = new Map((await adapter.listClips(folderId)).map((file) => [file.name, file]));
+      inventories.set(key, inventory);
+    }
+    const sameNameRemote = inventory.get(clip.filename);
 
     let remoteFile: RemoteClipFile;
     if (sameNameRemote !== undefined) {
@@ -350,7 +367,13 @@ export class SyncEngine {
       }
       remoteFile = sameNameRemote;
     } else {
-      remoteFile = await adapter.uploadClip(folderId, clip.localUri, clip.filename);
+      try {
+        remoteFile = await adapter.uploadClip(folderId, clip.localUri, clip.filename);
+        inventory.set(remoteFile.name, remoteFile);
+      } catch (error) {
+        inventories.delete(key);
+        throw error;
+      }
     }
 
     const now = this.clock.now();
@@ -397,17 +420,9 @@ export class SyncEngine {
       await adapter.downloadClip(clip.remoteFileId, stagingUri);
       const metadata = await this.storage.probeFile(stagingUri);
 
-      if (metadata.sizeBytes <= 0) {
-        throw new DomainError(
-          'STAGING_VERIFICATION_FAILED',
-          `Fichier téléchargé vide pour ${clip.filename}.`,
-        );
-      }
-      if (clip.remoteSha256 !== null && metadata.sha256 !== clip.remoteSha256) {
-        throw new DomainError(
-          'STAGING_VERIFICATION_FAILED',
-          `Hash sha256 divergent après téléchargement de ${clip.filename}.`,
-        );
+      verifyClipMetadata(metadata, clip.remoteSha256 ?? undefined, 800, 1200);
+      if (clip.remoteSizeBytes && clip.remoteSizeBytes !== metadata.sizeBytes) {
+        throw new DomainError('STAGING_VERIFICATION_FAILED', 'Téléchargement incomplet.');
       }
 
       const committedUri = await this.storage.commitFileAtomically(stagingUri, clip.filename);

@@ -1,4 +1,4 @@
-# Day Root 0.2.0
+# Day Root 0.3.0
 
 Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde par jour**, journal unique continu), conçue **local-first** et souveraine :
 
@@ -9,7 +9,32 @@ Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde p
 - **Synchronisation cloud API** par priorité **kDrive (Infomaniak)** → **Google Drive** (fallback, scope minimal `drive.file`).
 - **Repérage `CLOUD_ONLY`** sans téléchargement massif automatique de l'historique.
 
-## Parcours de la v0.2
+## Apparence
+
+Dans **Réglages → Apparence**, choisir **Système** pour suivre automatiquement le téléphone (par défaut), **Clair** ou **Sombre**. Le changement est immédiat et le choix reste enregistré sur cet appareil.
+
+## Sauvegarde et récupération en v0.3
+
+**Sur le même appareil**, choisir le dossier contenant les MP4 du journal pour reconstruire le calendrier. Les fichiers restent dans le dossier choisi.
+
+**Sur un nouvel appareil**, choisir un dossier local, connecter les mêmes comptes, puis ouvrir les réglages.
+
+1. Utiliser **Actualiser le cloud** et attendre la fin de l’inventaire. Les transferts déjà en attente peuvent aussi démarrer.
+2. Choisir **Restaurer les clips manquants**. Vérifier le nombre de fichiers, le volume estimé et l’espace disponible avant de confirmer. La taille de certains fichiers distants peut être inconnue. La mesure d’espace concerne le stockage de l’application, le dossier choisi peut avoir un autre quota.
+3. Vérifier le calendrier et sélectionner les versions actives pour les jours qui en ont plusieurs. La sauvegarde couvre les MP4. Les préférences et les sélections locales ne sont pas transférées.
+4. **Sauvegarder les clips locaux** ajoute à la file les fichiers locaux absents du cloud, y compris ceux réindexés depuis un ancien dossier. Les nouvelles créations sont déjà mises en attente automatiquement. Les conflits sont exclus.
+
+L’application vérifie la file au retour au premier plan et toutes les 15 secondes pendant son utilisation. Les transferts interrompus sont remis en attente au lancement. Le téléchargement passe par un fichier temporaire avec contrôle de durée, de taille et de SHA-256 quand le fournisseur communique ces données.
+
+**Configuration requise** — voir [.env.example](.env.example) et les étapes de vérification ci-dessous. Reconstruire l’APK après configuration. Sans identifiants OAuth, le journal fonctionne localement. Les tests cloud utilisent des doublures. Avant de confier de vrais souvenirs au service, tester le cycle de sauvegarde et de restauration sur un dossier distinct avec chaque fournisseur.
+
+## Films et stockage
+
+L’écran **Film** affiche la progression lorsque le moteur natif la fournit. Annuler interrompt le montage. Enregistrer une copie dans la galerie est disponible sur Android 10 ou plus récent et prévu sur iOS avec autorisation d’ajout à Photos. Le partage reste accessible séparément.
+
+**Réglages → Vider le cache** efface les films de prévisualisation et les fichiers temporaires identifiés de plus de 24 heures dans le dossier privé `staging`. Enregistrer les films souhaités avant de vider le cache. Les clips du journal et les copies de la galerie restent en place.
+
+## Créer un souvenir
 
 - Choisir une date dans le calendrier, puis importer un média ou ouvrir la caméra du téléphone.
 - Pour une vidéo, déplacer le curseur sur les vignettes, ajuster le début par pas de 0,1 s ou de 1/30 s et lire la seconde en boucle. Le son peut être coupé.

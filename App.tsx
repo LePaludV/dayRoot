@@ -1,3 +1,4 @@
+import { ThemeProvider, useTheme } from './src/ui/ThemeProvider.tsx';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
@@ -27,7 +28,7 @@ import type { DayRootMediaNativeModule } from './src/infra/media/nativeMediaBrid
 import type { DayRootStorageNativeModule } from './src/infra/storage/nativeBridge.ts';
 import { AppShell } from './src/ui/AppShell.tsx';
 import { OnboardingScreen } from './src/ui/screens/OnboardingScreen.tsx';
-import { COLORS, SPACING } from './src/ui/theme.ts';
+import { themedStyles, SPACING } from './src/ui/theme.ts';
 
 interface RootFolderPickerNative {
   pickRootFolder(): Promise<{ readonly rootRef: string; readonly label: string } | null>;
@@ -69,13 +70,23 @@ function showError(error: unknown) {
   Alert.alert('Day Root', error instanceof Error ? error.message : String(error));
 }
 
+type MediaModule = DayRootMediaNativeModule & import('./src/ui/AppShell.tsx').FilmControls;
 type StorageModule = DayRootStorageNativeModule & RootFolderPickerNative;
 
 export default function App() {
   return (
+    <ThemeProvider>
+      <ThemedApp />
+    </ThemeProvider>
+  );
+}
+
+function ThemedApp() {
+  const { mode, colors } = useTheme();
+  return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
-        <StatusBar barStyle="dark-content" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+        <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
         <Journal />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -83,8 +94,9 @@ export default function App() {
 }
 
 function Journal() {
+  const styles = sheets[useTheme().mode];
   const storageModule = requireOptionalNativeModule<StorageModule>('DayRootStorage');
-  const mediaModule = requireOptionalNativeModule<DayRootMediaNativeModule>('DayRootMedia');
+  const mediaModule = requireOptionalNativeModule<MediaModule>('DayRootMedia');
   if (!storageModule || !mediaModule) {
     return (
       <View style={styles.center}>
@@ -103,8 +115,9 @@ function JournalApp({
   mediaModule,
 }: {
   storageModule: StorageModule;
-  mediaModule: DayRootMediaNativeModule;
+  mediaModule: MediaModule;
 }) {
+  const styles = sheets[useTheme().mode];
   const [runtime, setRuntime] = useState<BootstrappedApp | null>(null);
   const [rootRef, setRootRef] = useState<string | null>(null);
   const [rootLabel, setRootLabel] = useState<string | null>(null);
@@ -128,10 +141,25 @@ function JournalApp({
     };
   }, [runtime, rootRef, storageModule]);
 
-  const runSync = useCallback(async (app: BootstrappedApp) => {
-    await app.syncWorker.waitForIdle();
-    await app.syncWorker.runOnce();
-    setRevision((v) => v + 1);
+  const [syncing, setSyncing] = useState(0);
+  const runSync = useCallback(async (app: BootstrappedApp, scan = false) => {
+    setSyncing((n) => n + 1);
+    try {
+      if (scan) {
+        for (const provider of await app.repo.listProviders()) {
+          if (provider.enabled && provider.status === 'ok')
+            await app.syncWorker.enqueueRemoteScan(provider.id, String(Date.now()));
+        }
+      }
+      await app.syncWorker.drain(() => setRevision((v) => v + 1));
+      const providers = await app.repo.listProviders();
+      setConnectedProviders(
+        providers.filter((p) => p.enabled && p.status === 'ok').map((p) => p.id),
+      );
+    } finally {
+      setSyncing((n) => n - 1);
+      if (scan) setRevision((v) => v + 1);
+    }
   }, []);
 
   const initRuntime = useCallback(
@@ -222,7 +250,22 @@ function JournalApp({
         void runSync(runtime).catch(showError);
       }
     });
-    return () => subscription.remove();
+    const timer = setInterval(() => {
+      if (
+        AppState.currentState === 'active' &&
+        connectedProviders.length &&
+        !runtime.syncWorker.isRunning()
+      ) {
+        void runtime.repo
+          .listDueJobs(Date.now(), 1)
+          .then((jobs) => (jobs.length ? runSync(runtime) : undefined))
+          .catch(showError);
+      }
+    }, 15000);
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, [runtime, connectedProviders, runSync]);
 
   const handlePickRootFolder = async () => {
@@ -273,9 +316,15 @@ function JournalApp({
 
   const handleConnectProvider = async (provider: CloudProviderId) => {
     if (provider === 'kdrive' && !process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID?.trim()) {
-      throw new Error('Configure EXPO_PUBLIC_KDRIVE_DRIVE_ID avant de connecter kDrive.');
+      throw new Error(
+        'kDrive n’est pas configuré dans cette version. Le journal local reste disponible.',
+      );
     }
     const config = oauthConfigs[provider];
+    if (!config.clientId.trim())
+      throw new Error(
+        'Ce compte n’est pas configuré dans cette version. Le journal local reste disponible.',
+      );
     const client =
       runtime?.oauthClients[provider] ??
       new OAuthTokenClient(config, new KeychainTokenStore(SecureStore), platformFetch);
@@ -353,6 +402,13 @@ function JournalApp({
       onJobsQueued={() => {
         if (connectedProviders.length > 0) void runSync(runtime).catch(showError);
       }}
+      filmControls={mediaModule}
+      maintenance={{
+        worker: runtime.syncWorker,
+        connected: connectedProviders.length > 0,
+        busy: syncing > 0,
+        sync: (scan) => runSync(runtime, scan),
+      }}
       controller={runtime.controller}
       todayIso={todayIsoLocal()}
       onPickMedia={handlePickMedia}
@@ -363,14 +419,16 @@ function JournalApp({
   );
 }
 
-const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.bg,
-    padding: SPACING.xl,
-    gap: SPACING.sm,
-  },
-  message: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center' },
-});
+const sheets = themedStyles((colors) =>
+  StyleSheet.create({
+    center: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.bg,
+      padding: SPACING.xl,
+      gap: SPACING.sm,
+    },
+    message: { color: colors.textSecondary, fontSize: 13, textAlign: 'center' },
+  }),
+);

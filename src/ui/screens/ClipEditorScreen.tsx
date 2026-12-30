@@ -1,3 +1,4 @@
+import { useTheme } from '../ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Framing } from '../Framing.tsx';
 import { Preview, Cover } from '../Media.tsx';
@@ -11,7 +12,7 @@ import {
   type OrientationMode,
 } from '../../domain/mediaProfile.ts';
 import type { DateIso, SourceType } from '../../domain/models.ts';
-import { COLORS, RADII, SPACING } from '../theme.ts';
+import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface PickedMedia {
   readonly uri: string;
@@ -39,6 +40,8 @@ export interface ClipEditorScreenProps {
 }
 
 export function ClipEditorScreen(props: ClipEditorScreenProps) {
+  const { mode, colors } = useTheme();
+  const s = sheets[mode];
   const [sourceType, setSourceType] = useState<SourceType>('video');
   const [source, setSource] = useState<PickedMedia | null>(null);
   const [startSec, setStartSec] = useState(0);
@@ -98,7 +101,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
           onPress={props.onCancel}
           style={s.back}
         >
-          <Icon name="arrow-left" size={22} color={COLORS.textPrimary} />
+          <Icon name="arrow-left" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text style={s.title}>Ma seconde</Text>
         <View style={{ width: 44 }} />
@@ -113,7 +116,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
       </Text>
       {!source ? (
         <Pressable disabled={isSaving} style={s.empty} onPress={() => void handlePick('video')}>
-          <Icon name="movie-open-plus-outline" color={COLORS.accent} size={44} />
+          <Icon name="movie-open-plus-outline" color={colors.accent} size={44} />
           <Text style={s.bold}>Choisir une vidéo</Text>
           <Text style={s.sub}>ou ajoute une photo ci-dessous</Text>
         </Pressable>
@@ -143,7 +146,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
           >
             <Icon
               name={type === 'video' ? 'video-outline' : 'image-outline'}
-              color={COLORS.accent}
+              color={colors.accent}
               size={22}
             />
             <Text style={s.bold}>{type === 'video' ? 'Vidéo' : 'Photo'}</Text>
@@ -156,7 +159,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
             disabled={isSaving}
             onPress={() => void handlePick(sourceType, true)}
           >
-            <Icon name="camera-outline" size={22} color={COLORS.accent} />
+            <Icon name="camera-outline" size={22} color={colors.accent} />
           </Pressable>
         )}
       </View>
@@ -173,7 +176,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
               >
                 <Icon
                   name={type === 'video' ? 'video-plus-outline' : 'camera-outline'}
-                  color={COLORS.accent}
+                  color={colors.accent}
                   size={22}
                 />
                 <Text style={s.bold}>{type === 'video' ? 'Filmer' : 'Prendre une photo'}</Text>
@@ -256,7 +259,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
                       flex: 1,
                       height: 40,
                       overflow: 'hidden',
-                      backgroundColor: COLORS.surface,
+                      backgroundColor: colors.surface,
                     }}
                   >
                     <Cover uri={source.uri} time={time} />
@@ -269,7 +272,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
                     width: 18,
                     height: 40,
                     borderRadius: 7,
-                    backgroundColor: COLORS.accent,
+                    backgroundColor: colors.accent,
                   }}
                 />
               </View>
@@ -315,57 +318,59 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
         style={[s.save, (!source || isSaving) && { opacity: 0.5 }]}
         onPress={() => void handleSave()}
       >
-        <Text style={[s.bold, { color: 'white' }]}>
+        <Text style={[s.bold, { color: colors.accentText }]}>
           {isSaving ? 'Enregistrement…' : 'Garder cette seconde'}
         </Text>
       </Pressable>
     </ScrollView>
   );
 }
-const s = StyleSheet.create({
-  container: { flexGrow: 1, padding: 18, gap: SPACING.md },
-  title: { fontSize: 21, fontWeight: '700', letterSpacing: -0.6, color: COLORS.textPrimary },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-    alignItems: 'center',
-    flexWrap: 'wrap',
-  },
-  back: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 24,
-    backgroundColor: COLORS.surface,
-  },
-  empty: {
-    height: 240,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.md,
-    gap: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sub: { textAlign: 'center', fontSize: 14, color: COLORS.textSecondary },
-  bold: { fontWeight: '600', fontSize: 15, color: COLORS.textPrimary },
-  source: {
-    flex: 1,
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: RADII.md,
-    backgroundColor: COLORS.surface,
-  },
-  step: { padding: 13, backgroundColor: COLORS.surface, borderRadius: RADII.md },
-  save: {
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.accent,
-    borderRadius: RADII.md,
-  },
-});
+const sheets = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flexGrow: 1, padding: 18, gap: SPACING.md },
+    title: { fontSize: 21, fontWeight: '700', letterSpacing: -0.6, color: colors.textPrimary },
+    row: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 8,
+      alignItems: 'center',
+      flexWrap: 'wrap',
+    },
+    back: {
+      width: 44,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+    },
+    empty: {
+      height: 240,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.md,
+      gap: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sub: { textAlign: 'center', fontSize: 14, color: colors.textSecondary },
+    bold: { fontWeight: '600', fontSize: 15, color: colors.textPrimary },
+    source: {
+      flex: 1,
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderRadius: RADII.md,
+      backgroundColor: colors.surface,
+    },
+    step: { padding: 13, backgroundColor: colors.surface, borderRadius: RADII.md },
+    save: {
+      minHeight: 52,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accent,
+      borderRadius: RADII.md,
+    },
+  }),
+);

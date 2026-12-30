@@ -33,7 +33,7 @@ export interface CommitStagedClipDeps {
   readonly idGenerator: IdGenerator;
 }
 
-function verifyClipMetadata(
+export function verifyClipMetadata(
   metadata: ClipMediaMetadata,
   expectedSha256: string | undefined,
   minDurationMs: number,
@@ -57,7 +57,11 @@ function verifyClipMetadata(
       'Taille du fichier en staging invalide (0 octet).',
     );
   }
-  if (metadata.durationMs < minDurationMs || metadata.durationMs > maxDurationMs) {
+  if (
+    !Number.isFinite(metadata.durationMs) ||
+    metadata.durationMs < minDurationMs ||
+    metadata.durationMs > maxDurationMs
+  ) {
     throw new DomainError(
       'STAGING_VERIFICATION_FAILED',
       `Durée du clip hors tolérance (${metadata.durationMs} ms, attendu [${minDurationMs}, ${maxDurationMs}] ms).`,

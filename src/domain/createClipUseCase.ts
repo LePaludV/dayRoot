@@ -65,17 +65,21 @@ export async function createClipFromMedia(
   const stagingUri = `${stagingDir}/${input.dateIso}_${jobToken}.mp4`;
 
   let encodedMeta: ClipMediaMetadata;
-  if (input.sourceType === 'video') {
-    encodedMeta = await deps.media.trimVideo1s(
-      input.sourceUri,
-      input.startSec ?? 0,
-      stagingUri,
-      profile,
-    );
-  } else {
-    encodedMeta = await deps.media.photoToClip1s(input.sourceUri, stagingUri, profile);
+  try {
+    if (input.sourceType === 'video') {
+      encodedMeta = await deps.media.trimVideo1s(
+        input.sourceUri,
+        input.startSec ?? 0,
+        stagingUri,
+        profile,
+      );
+    } else {
+      encodedMeta = await deps.media.photoToClip1s(input.sourceUri, stagingUri, profile);
+    }
+  } catch (error) {
+    await deps.storage.removeStagingFile(stagingUri).catch(() => {});
+    throw error;
   }
-
   const commitResult = await commitStagedClip(
     {
       storage: deps.storage,

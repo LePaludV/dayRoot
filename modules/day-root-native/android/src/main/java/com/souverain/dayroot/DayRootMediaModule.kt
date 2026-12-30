@@ -38,8 +38,42 @@ import kotlin.coroutines.resumeWithException
  * - Photo 1 s : `setImageDurationMs(durationMs)` + zoom linéaire `1.00 -> 1.12` via `MatrixTransformation`
  */
 class DayRootMediaModule : Module() {
+  @Volatile private var progress = -1
+  @Volatile private var cancelRequested = false
+
   override fun definition() = ModuleDefinition {
     Name("DayRootMedia")
+    // Ces fonctions restent accessibles pendant le runBlocking de Media3.
+    Function("prepareFilm") { cancelRequested = false; progress = -1 }
+    Function("filmProgress") { progress }
+    Function("cancelFilm") { cancelRequested = true }
+
+    AsyncFunction("saveFilm") { path: String ->
+      check(android.os.Build.VERSION.SDK_INT >= 29) { "Utilise le partage sur Android 9 et antérieur." }
+      val context = requireNotNull(appContext.reactContext)
+      val file = File(path).canonicalFile
+      require(file.parentFile == File(context.cacheDir, "staging").canonicalFile &&
+        file.name.startsWith("compilation_") && file.extension == "mp4" && file.length() > 0)
+      val resolver = context.contentResolver
+      val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, file.name)
+        put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, "Movies/Day Root")
+        put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
+      }
+      val uri = requireNotNull(resolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
+      try {
+        requireNotNull(resolver.openOutputStream(uri)).use { out ->
+          file.inputStream().use { check(it.copyTo(out) == file.length()) }
+        }
+        values.clear()
+        values.put(android.provider.MediaStore.Video.Media.IS_PENDING, 0)
+        check(resolver.update(uri, values, null, null) == 1)
+      } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+      }
+    }
 
     Constants(
       "backend" to "media3"
@@ -280,7 +314,28 @@ class DayRootMediaModule : Module() {
       continuation.invokeOnCancellation {
         Handler(Looper.getMainLooper()).post { transformer.cancel() }
       }
-      transformer.start(composition, outputPath)
+      val handler = Handler(Looper.getMainLooper())
+      val holder = androidx.media3.transformer.ProgressHolder()
+      val poll = object : Runnable {
+        override fun run() {
+          if (!continuation.isActive) return
+          if (cancelRequested) {
+            transformer.cancel()
+            continuation.resumeWithException(IllegalStateException("Export annulé"))
+            return
+          }
+          if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+            progress = holder.progress
+          }
+          handler.postDelayed(this, 150)
+        }
+      }
+      try {
+        transformer.start(composition, outputPath)
+        handler.post(poll)
+      } catch (e: Exception) {
+        if (continuation.isActive) continuation.resumeWithException(e)
+      }
     }
   }
 

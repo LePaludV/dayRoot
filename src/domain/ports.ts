@@ -130,6 +130,7 @@ export interface LocalIndexRepo {
   enqueueJob(job: SyncJobRecord): Promise<SyncJobRecord>;
   getJobById(id: string): Promise<SyncJobRecord | null>;
   listDueJobs(now: number, limit: number): Promise<readonly SyncJobRecord[]>;
+  countJobs?(): Promise<Partial<Record<SyncJobStatus, number>>>;
   listJobsByStatus(status: SyncJobStatus): Promise<readonly SyncJobRecord[]>;
   updateJob(job: SyncJobRecord): Promise<void>;
 }

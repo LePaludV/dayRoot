@@ -21,6 +21,17 @@ public final class DayRootStorageModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("DayRootStorage")
+    AsyncFunction("keepLocalVersion") { (folder: String, name: String, target: String, hash: String) throws -> Bool in
+      guard let root = Self.resolveBookmarkUrl(folder), root.startAccessingSecurityScopedResource() else {
+        throw NSError(domain: "DayRootStorage", code: 2)
+      }
+      defer { root.stopAccessingSecurityScopedResource() }
+      let source = root.appendingPathComponent(name)
+      guard source.lastPathComponent == name, root.appendingPathComponent(target).lastPathComponent == target,
+            try Self.sha256Hex(for: source) == hash else { throw NSError(domain: "DayRootStorage", code: 3) }
+      try FileManager.default.moveItem(at: source, to: root.appendingPathComponent(target))
+      return true
+    }
     AsyncFunction("setReminder") { (minute: Int, filled: [String], request: Bool) async throws -> Bool in
       let center = UNUserNotificationCenter.current()
       let prefix = "dayroot.daily."

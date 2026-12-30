@@ -68,6 +68,7 @@ export interface BootstrappedApp {
   readonly tokenStore: TokenStore;
   readonly storage: StorageAdapter;
   readonly media: MediaPipeline;
+  readonly providers: Record<CloudProviderId, CloudStorageAdapter>;
   readonly syncEngine: SyncEngine;
   readonly syncWorker: SyncWorker;
   readonly controller: JournalController;
@@ -240,6 +241,7 @@ export async function bootstrapApp(
     tokenStore,
     storage,
     media,
+    providers,
     syncEngine,
     syncWorker,
     controller,

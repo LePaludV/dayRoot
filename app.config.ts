@@ -34,10 +34,10 @@ const config: AppConfigManifest = {
   name: 'Day Root',
   slug: 'day-root',
   icon: './assets/brand/icon.png',
-  version: '0.4.0',
+  version: '0.5.0',
   scheme: 'dayroot',
   orientation: 'portrait',
-  plugins: ['expo-dev-client', 'expo-sqlite', ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }]],
+  plugins: ['expo-background-task', 'expo-dev-client', 'expo-sqlite', ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }]],
   ios: {
     userInterfaceStyle: 'automatic',
     bundleIdentifier: 'com.souverain.dayroot',
@@ -57,7 +57,7 @@ const config: AppConfigManifest = {
   },
   android: {
     package: 'com.souverain.dayroot',
-    versionCode: 4,
+    versionCode: 5,
     adaptiveIcon: {
       foregroundImage: './assets/brand/adaptive.png',
       backgroundColor: '#FBF0D2',

@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name           = 'DayRootNative'
-  s.version        = '0.4.0'
+  s.version        = '0.5.0'
   s.summary        = 'Modules natifs Expo iOS pour 1SE Souverain (AVFoundation & Security-Scoped Bookmark)'
   s.homepage       = 'https://github.com/local/day-root'
   s.license        = { :type => 'MIT' }

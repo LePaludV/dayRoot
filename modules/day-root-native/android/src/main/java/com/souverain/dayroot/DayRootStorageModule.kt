@@ -25,6 +25,32 @@ class DayRootStorageModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("DayRootStorage")
+    AsyncFunction("saveArchive") { folder: String, path: String ->
+      val context = requireNotNull(appContext.reactContext)
+      val file = File(path).canonicalFile
+      require(file.parentFile == context.cacheDir.canonicalFile && file.name.startsWith("DayRoot-") && file.extension == "zip")
+      val tree = Uri.parse(folder)
+      val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+      val resolver = context.contentResolver
+      val dest = requireNotNull(DocumentsContract.createDocument(resolver, parent, "application/zip", file.name))
+      try {
+        requireNotNull(resolver.openOutputStream(dest)).use { out ->
+          file.inputStream().use { check(it.copyTo(out) == file.length()) }
+        }
+      } catch (e: Exception) {
+        DocumentsContract.deleteDocument(resolver, dest)
+        throw e
+      }
+    }
+
+    AsyncFunction("keepLocalVersion") { folder: String, name: String, target: String, hash: String ->
+      val context = requireNotNull(appContext.reactContext)
+      val tree = Uri.parse(folder)
+      val source = requireNotNull(findDocumentUri(context, tree, name))
+      require(findDocumentUri(context, tree, target) == null && computeSha256ForUri(context, source) == hash)
+      requireNotNull(DocumentsContract.renameDocument(context.contentResolver, source, target))
+      true
+    }
     AsyncFunction("setReminder") { minute: Int, filled: List<String>, _: Boolean ->
       DailyReminder.configure(requireNotNull(appContext.reactContext), minute, filled)
     }

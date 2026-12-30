@@ -1,5 +1,6 @@
 import { dailyStats, friendlyError } from '../presentation/dailyJournal.ts';
 import { Reminders, useReminder } from './Reminders.tsx';
+import { Backups } from './Backups.tsx';
 import { useTheme } from './ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { JournalMaintenance, type MaintenanceProps } from './JournalMaintenance.tsx';
@@ -33,6 +34,8 @@ export interface FilmControls {
   saveFilm(path: string): Promise<void>;
 }
 export interface AppShellProps {
+  readonly app: import('../app/bootstrap.ts').BootstrappedApp;
+  readonly root: string;
   readonly filmControls: FilmControls;
   readonly maintenance: Omit<MaintenanceProps, 'summary'>;
   readonly foreground: number;
@@ -60,6 +63,7 @@ export function AppShell(props: AppShellProps) {
   const initialYear = Number(props.todayIso.slice(0, 4));
   const initialMonth = Number(props.todayIso.slice(5, 7));
 
+  const [locked, lock] = useState(false);
   const [tab, setTab] = useState<ActiveTab>('calendar');
   const [yearMonth, setYearMonth] = useState<{ year: number; month: number }>({
     year: initialYear,
@@ -257,7 +261,7 @@ export function AppShell(props: AppShellProps) {
 
         {tab === 'settings' && settingsModel !== null ? (
           <SettingsScreen
-            busy={props.maintenance.busy}
+            busy={locked || props.maintenance.busy}
             model={settingsModel}
             onChangeOrientation={(mode) => {
               void props.controller.setOrientation(mode).then(setSettingsModel).catch(report);
@@ -265,8 +269,22 @@ export function AppShell(props: AppShellProps) {
             onSelectRootFolder={props.onSelectRootFolder}
             onConnectProvider={props.onConnectProvider}
           >
-            <Reminders {...reminder} />
-            <JournalMaintenance {...props.maintenance} summary={syncSummary} />
+            <Backups
+              revision={props.revision}
+              app={props.app}
+              root={props.root}
+              refresh={refresh}
+              reminder={reminder}
+              disabled={locked || props.maintenance.busy}
+              lock={lock}
+              connected={props.maintenance.connected}
+            />
+            <Reminders key={reminder.saved} {...reminder} />
+            <JournalMaintenance
+              {...props.maintenance}
+              busy={locked || props.maintenance.busy}
+              summary={syncSummary}
+            />
           </SettingsScreen>
         ) : null}
       </View>
@@ -281,7 +299,7 @@ export function AppShell(props: AppShellProps) {
         ).map(([key, icon, label]) => (
           <Pressable
             key={key}
-            disabled={isExporting || saving}
+            disabled={locked || isExporting || saving}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === key }}
             style={styles.tabItem}

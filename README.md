@@ -1,4 +1,4 @@
-# Day Root 0.4.0
+# Day Root 0.5.0
 
 Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde par jour**, journal unique continu), conçue **local-first** et souveraine :
 
@@ -9,7 +9,20 @@ Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde p
 - **Synchronisation cloud API** par priorité **kDrive (Infomaniak)** → **Google Drive** (fallback, scope minimal `drive.file`).
 - **Repérage `CLOUD_ONLY`** sans téléchargement massif automatique de l'historique.
 
-## Utilisation quotidienne en v0.4
+## Sauvegarde et restauration en v0.5
+
+Dans **Réglages → Sauvegardes**, choisir **Créer une archive ZIP**. Android demande un dossier de destination et iOS ouvre le partage. Conserver une copie dans un emplacement sûr, distinct du journal.
+
+- Le ZIP **non chiffré** contient les MP4 locaux, les versions actives, le thème, l’orientation et le rappel. Les jetons de connexion sont exclus. Télécharger au préalable les vidéos présentes uniquement dans le cloud.
+- Le format DayRoot-1 accepte jusqu’à 30 000 vidéos, 128 Mio par fichier et 4 Go de vidéos au total. Prévoir de l’espace libre pour les copies temporaires.
+- Tester **Restaurer une archive ZIP** dans un dossier vide avant de déplacer les originaux. Day Root vérifie les fichiers et leurs empreintes SHA-256 avant confirmation. Les versions déjà présentes sont ignorées et les collisions sont renommées. Les préférences et sélections sauvegardées sont réappliquées.
+- En cas de conflit cloud, ouvrir le détail pour prévisualiser la vidéo locale, puis choisir **Garder les deux versions**. Sélectionner ensuite le clip actif dans la journée.
+- Pour changer de compte, déconnecter le fournisseur puis le reconnecter. La déconnexion retire les liens distants du journal et les jetons locaux sans supprimer les vidéos.
+- Après connexion, la synchronisation en arrière-plan est facultative. L’intervalle demandé est de 60 minutes au minimum. Le système décide du déclenchement. Reconstruire le client natif pour cette version.
+
+Pour configurer l’APK de test GitHub Actions, définir les variables de dépôt publiques `EXPO_PUBLIC_GDRIVE_CLIENT_ID`, `EXPO_PUBLIC_KDRIVE_CLIENT_ID` et `EXPO_PUBLIC_KDRIVE_DRIVE_ID` selon les fournisseurs utilisés. L’APK fonctionne localement si elles sont absentes.
+
+## Utilisation quotidienne
 
 - **Réglages → Rappel quotidien** active une notification locale, initialement désactivée. L’heure proposée est 20 h. Saisir quatre chiffres puis enregistrer pour choisir une autre heure. L’heure réelle dépend des restrictions de batterie du téléphone.
 - Les rappels ignorent les dates pour lesquelles le journal connaît au moins un clip local ou distant. Les modifications externes ne sont prises en compte qu’après réindexation. Android reprogramme le rappel au redémarrage et lors des changements de fuseau. Sur iOS, ouvrir le journal au moins tous les 60 jours pour renouveler les rappels.

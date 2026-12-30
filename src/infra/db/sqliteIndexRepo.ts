@@ -230,6 +230,23 @@ export class SqliteIndexRepo implements LocalIndexRepo {
     return next;
   }
 
+  async disconnect(id: CloudProviderId) {
+    await this.driver.withTransaction(async (tx) => {
+      await tx.run(
+        "UPDATE cloud_providers SET enabled=0,status='disconnected',connected_at=NULL,account_email=NULL,last_sync_at=NULL,root_folder_id=NULL WHERE id=?",
+        [id],
+      );
+      await tx.run(
+        "DELETE FROM sync_jobs WHERE primary_provider=? AND type IN ('SCAN_REMOTE','DOWNLOAD')",
+        [id],
+      );
+      await tx.run(
+        'UPDATE clips SET is_remote=0,remote_provider=NULL,remote_file_id=NULL,remote_sha256=NULL,remote_size_bytes=NULL,remote_etag=NULL,remote_path=NULL,meta_conflict=0 WHERE remote_provider=?',
+        [id],
+      );
+    });
+  }
+
   async upsertProvider(provider: CloudProviderRecord): Promise<void> {
     await this.driver.run(
       `INSERT INTO cloud_providers (

@@ -535,5 +535,12 @@ describe('SyncEngine (kDrive -> Google Drive fallback & SQLite queue)', () => {
     const clipsAfterDl = await repo.getClipsByDate(dateIso);
     expect(storage.getRootFile(`${dateIso}.mp4`)).not.toBeNull();
     expect(resolveDayState(dateIso, await repo.getDay(dateIso), clipsAfterDl).state).toBe('SYNCED');
+    await repo.disconnect('kdrive');
+    expect((await repo.getProvider('kdrive'))?.status).toBe('disconnected');
+    expect((await repo.getClipsByDate(dateIso))[0]).toMatchObject({
+      isRemote: false,
+      isLocal: true,
+      remoteFileId: null,
+    });
   });
 });

@@ -116,7 +116,11 @@ export function SettingsScreen(props: SettingsScreenProps) {
             </Text>
           </View>
           <Text style={{ color: colors.accent, fontWeight: '600' }}>
-            {provider.needsReconnect || provider.status === 'ok' ? 'Reconnecter' : 'Connecter'}
+            {provider.status === 'ok'
+              ? 'Déconnecter'
+              : provider.needsReconnect
+                ? 'Reconnecter'
+                : 'Connecter'}
           </Text>
         </Pressable>
       ))}

@@ -1,3 +1,7 @@
+import * as BackgroundTask from 'expo-background-task';
+import * as TaskManager from 'expo-task-manager';
+import { syncTask, setBackground } from './src/app/background.ts';
+import { confirm } from './src/app/backup.ts';
 import { DayRootLogo } from './src/ui/DayRootLogo.tsx';
 import { ThemeProvider, useTheme } from './src/ui/ThemeProvider.tsx';
 import { friendlyError } from './src/presentation/dailyJournal.ts';
@@ -75,6 +79,99 @@ function showError(error: unknown) {
 type MediaModule = { firstFrameMs?: (uri: string) => Promise<number> } & DayRootMediaNativeModule &
   import('./src/ui/AppShell.tsx').FilmControls;
 type StorageModule = DayRootStorageNativeModule & RootFolderPickerNative;
+
+let liveApp: BootstrappedApp | null = null;
+let opening: Promise<BootstrappedApp> | null = null;
+async function openJournal(
+  selectedRootRef: string,
+  db: SQLite.SQLiteDatabase,
+  storageModule: StorageModule,
+  mediaModule: MediaModule,
+) {
+  const task = opening ?? buildJournal(selectedRootRef, db, storageModule, mediaModule);
+  opening = task;
+  try {
+    return await task;
+  } finally {
+    if (opening === task) opening = null;
+  }
+}
+async function buildJournal(
+  selectedRootRef: string,
+  db: SQLite.SQLiteDatabase,
+  storageModule: StorageModule,
+  mediaModule: MediaModule,
+) {
+  const fileTransfer = new ExpoFileTransferAdapter({
+    readBytes: async (uri) => {
+      const token = await storageModule.beginScopedAccess(selectedRootRef);
+      try {
+        return await new File(uri).bytes();
+      } finally {
+        await storageModule.endScopedAccess(token);
+      }
+    },
+    writeBytes: async (uri, bytes) => new File(uri).write(bytes),
+  });
+
+  return bootstrapApp(
+    {
+      rootFolderName: DEFAULT_ROOT_FOLDER_NAME,
+      rootRef: selectedRootRef,
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+      // À renseigner via app.config.ts / variables d'environnement EXPO_PUBLIC_*
+      kdriveClientId: oauthConfigs.kdrive.clientId,
+      kdriveApi: {
+        baseUrl: process.env.EXPO_PUBLIC_KDRIVE_API_BASE_URL ?? 'https://api.infomaniak.com/2',
+        driveId: process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID ?? '',
+      },
+      gdriveClientId: oauthConfigs.gdrive.clientId,
+    },
+    {
+      database: db,
+      secureStore: SecureStore,
+      storageModule,
+      mediaModule,
+      fileTransfer,
+      fetchImpl: platformFetch,
+    },
+  );
+}
+TaskManager.defineTask(syncTask, async () => {
+  try {
+    const root = await SecureStore.getItemAsync(ROOT_REF_STORAGE_KEY);
+    if (!root) return BackgroundTask.BackgroundTaskResult.Failed;
+    if (!liveApp) {
+      const storage = requireOptionalNativeModule<StorageModule>('DayRootStorage');
+      const media = requireOptionalNativeModule<MediaModule>('DayRootMedia');
+      if (!storage || !media) return BackgroundTask.BackgroundTaskResult.Failed;
+      liveApp = await openJournal(
+        root,
+        await SQLite.openDatabaseAsync('dayroot.db'),
+        storage,
+        media,
+      );
+    }
+    const app = liveApp;
+    if (!app.syncWorker.isRunning() && AppState.currentState !== 'active') {
+      const accounts = (await app.repo.listProviders()).filter(
+        (p) => p.enabled && p.status === 'ok',
+      );
+      if (accounts.length) {
+        for (const provider of accounts)
+          await app.syncWorker.enqueueRemoteScan(
+            provider.id,
+            String(Math.floor(Date.now() / 3600000)),
+          );
+        const result = await app.syncWorker.runOnce();
+        if (result.failed || result.retried) return BackgroundTask.BackgroundTaskResult.Failed;
+      }
+    }
+    return BackgroundTask.BackgroundTaskResult.Success;
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed;
+  }
+});
 
 export default function App() {
   return (
@@ -185,41 +282,8 @@ function JournalApp({
     async (selectedRootRef: string, initialOrientation?: OrientationMode) => {
       setLoading(true);
       const db = await database;
-      const fileTransfer = new ExpoFileTransferAdapter({
-        readBytes: async (uri) => {
-          const token = await storageModule.beginScopedAccess(selectedRootRef);
-          try {
-            return await new File(uri).bytes();
-          } finally {
-            await storageModule.endScopedAccess(token);
-          }
-        },
-        writeBytes: async (uri, bytes) => new File(uri).write(bytes),
-      });
-
-      const app = await bootstrapApp(
-        {
-          rootFolderName: DEFAULT_ROOT_FOLDER_NAME,
-          rootRef: selectedRootRef,
-          platform: Platform.OS === 'ios' ? 'ios' : 'android',
-          // À renseigner via app.config.ts / variables d'environnement EXPO_PUBLIC_*
-          kdriveClientId: oauthConfigs.kdrive.clientId,
-          kdriveApi: {
-            baseUrl: process.env.EXPO_PUBLIC_KDRIVE_API_BASE_URL ?? 'https://api.infomaniak.com/2',
-            driveId: process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID ?? '',
-          },
-          gdriveClientId: oauthConfigs.gdrive.clientId,
-        },
-        {
-          database: db,
-          secureStore: SecureStore,
-          storageModule,
-          mediaModule,
-          fileTransfer,
-          fetchImpl: platformFetch,
-        },
-      );
-
+      const app = await openJournal(selectedRootRef, db, storageModule, mediaModule);
+      liveApp = app;
       if (initialOrientation !== undefined) {
         await app.controller.setOrientation(initialOrientation);
         setOrientation(initialOrientation);
@@ -343,6 +407,28 @@ function JournalApp({
   };
 
   const handleConnectProvider = async (provider: CloudProviderId) => {
+    if (runtime && (await runtime.repo.getProvider(provider))?.status === 'ok') {
+      if (
+        !(await confirm(
+          'Déconnecter ce compte ?',
+          'Les copies distantes disparaîtront du calendrier jusqu’à la reconnexion. Les fichiers locaux et distants sont conservés.',
+          'Déconnecter',
+        ))
+      )
+        return;
+      runtime.syncWorker.stop();
+      try {
+        await runtime.syncWorker.waitForIdle();
+        await runtime.tokenStore.clearTokens(provider);
+        await runtime.repo.disconnect(provider);
+        setConnectedProviders((list) => list.filter((p) => p !== provider));
+        setRevision((n) => n + 1);
+        if (connectedProviders.length === 1) await setBackground(false);
+      } finally {
+        runtime.syncWorker.resume();
+      }
+      return;
+    }
     if (provider === 'kdrive' && !process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID?.trim()) {
       throw new Error(
         'kDrive n’est pas configuré dans cette version. Le journal local reste disponible.',
@@ -427,6 +513,8 @@ function JournalApp({
 
   return (
     <AppShell
+      app={runtime}
+      root={rootRef}
       revision={revision}
       onJobsQueued={() => {
         if (connectedProviders.length > 0) void runSync(runtime).catch(showError);

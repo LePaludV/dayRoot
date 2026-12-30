@@ -21,6 +21,7 @@ local.properties
 *.jpg
 *.jpeg
 *.png
+!assets/brand/*.png
 *.db
 *.db-wal
 *.db-shm

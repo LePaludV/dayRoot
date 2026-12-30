@@ -10,6 +10,7 @@
  */
 export interface AppConfigManifest {
   readonly name: string;
+  readonly icon: string;
   readonly slug: string;
   readonly version: string;
   readonly scheme: string;
@@ -22,6 +23,7 @@ export interface AppConfigManifest {
     readonly infoPlist: Readonly<Record<string, string | boolean>>;
   };
   readonly android: {
+    readonly adaptiveIcon: { readonly foregroundImage: string; readonly backgroundColor: string };
     readonly package: string;
     readonly versionCode: number;
     readonly permissions: readonly string[];
@@ -31,6 +33,7 @@ export interface AppConfigManifest {
 const config: AppConfigManifest = {
   name: 'Day Root',
   slug: 'day-root',
+  icon: './assets/brand/icon.png',
   version: '0.3.0',
   scheme: 'dayroot',
   orientation: 'portrait',
@@ -55,6 +58,10 @@ const config: AppConfigManifest = {
   android: {
     package: 'com.souverain.dayroot',
     versionCode: 3,
+    adaptiveIcon: {
+      foregroundImage: './assets/brand/adaptive.png',
+      backgroundColor: '#FBF0D2',
+    },
     permissions: [
       'android.permission.CAMERA',
       'android.permission.RECORD_AUDIO',

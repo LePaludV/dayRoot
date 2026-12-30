@@ -1,3 +1,4 @@
+import { DayRootLogo } from '../DayRootLogo.tsx';
 import { useTheme } from '../ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
@@ -43,7 +44,7 @@ export function CalendarScreen(props: CalendarScreenProps) {
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.row}>
-          <Icon name="sprout-outline" size={27} color={colors.accent} />
+          <DayRootLogo size={34} />
           <Text style={s.brand}>Day Root</Text>
           <Pressable
             accessibilityLabel="Réglages de synchronisation"

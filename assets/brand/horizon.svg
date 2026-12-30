@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 548 548">
+  <title>Day Root — Horizon</title>
+  <rect width="548" height="548" fill="#FBF0D2"/>
+  <path fill="#102F2A" fill-rule="evenodd" d="M103 74H282C400 74 485 160 485 279C485 400 399 480 280 480H103Q92 480 92 469V85Q92 74 103 74ZM137 113V255Q245 258 345 308Q399 294 448 297C458 195 389 111 281 111H139Q137 111 137 113Z"/>
+  <path fill="#097C65" d="M137 255Q245 258 345 308Q250 330 137 402Z"/>
+  <circle fill="#DA7214" cx="327" cy="208" r="53"/>
+</svg>

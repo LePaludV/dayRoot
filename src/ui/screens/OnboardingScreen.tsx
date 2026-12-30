@@ -1,3 +1,4 @@
+import { DayRootLogo } from '../DayRootLogo.tsx';
 import { useTheme } from '../ThemeProvider.tsx';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -24,7 +25,10 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Day Root</Text>
+      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+        <DayRootLogo size={52} />
+        <Text style={styles.title}>Day Root</Text>
+      </View>
       <Text style={styles.subtitle}>
         Une seconde par jour. Tes souvenirs restent dans le dossier de ton choix.
       </Text>

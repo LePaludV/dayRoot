@@ -1,3 +1,4 @@
+import { DayRootLogo } from './src/ui/DayRootLogo.tsx';
 import { ThemeProvider, useTheme } from './src/ui/ThemeProvider.tsx';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
@@ -370,6 +371,7 @@ function JournalApp({
   if (loading) {
     return (
       <View style={styles.center}>
+        <DayRootLogo size={80} />
         <Text style={styles.message}>Ouverture du journal…</Text>
       </View>
     );

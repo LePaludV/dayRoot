@@ -1,4 +1,4 @@
-# Day Root 0.3.0
+# Day Root 0.4.0
 
 Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde par jour**, journal unique continu), conçue **local-first** et souveraine :
 
@@ -8,6 +8,15 @@ Application mobile **iOS et Android** de journal vidéo quotidien (**1 seconde p
 - **Orientation paramétrable** (portrait `1080×1920` ou paysage `1920×1080`, normalisé H.264 `yuv420p` 30 fps + AAC 48 kHz stéréo).
 - **Synchronisation cloud API** par priorité **kDrive (Infomaniak)** → **Google Drive** (fallback, scope minimal `drive.file`).
 - **Repérage `CLOUD_ONLY`** sans téléchargement massif automatique de l'historique.
+
+## Utilisation quotidienne en v0.4
+
+- **Réglages → Rappel quotidien** active une notification locale, initialement désactivée. L’heure proposée est 20 h. Saisir quatre chiffres puis enregistrer pour choisir une autre heure. L’heure réelle dépend des restrictions de batterie du téléphone.
+- Les rappels ignorent les dates pour lesquelles le journal connaît au moins un clip local ou distant. Les modifications externes ne sont prises en compte qu’après réindexation. Android reprogramme le rappel au redémarrage et lors des changements de fuseau. Sur iOS, ouvrir le journal au moins tous les 60 jours pour renouveler les rappels.
+- Le calendrier indique le nombre de jours filmés depuis le début du journal, la série en cours et la plus longue série. Chaque jour compte une seule fois. Les dates futures sont exclues. Si aujourd’hui est vide, la série reste active jusqu’à minuit.
+- **Lire le mois** enchaîne les versions actives disponibles localement sans générer de film. Les conflits et les versions en attente de sélection sont ignorés. Pour revoir une seule seconde en boucle, ouvrir sa journée puis choisir **Lire en plein écran**.
+- Toucher le mois en haut du journal, puis le titre du sélecteur pour choisir une année par groupe de douze.
+- Les rappels nécessitent de reconstruire le client natif après mise à jour.
 
 ## Apparence
 

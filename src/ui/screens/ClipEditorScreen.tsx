@@ -1,9 +1,19 @@
+import { friendlyError } from '../../presentation/dailyJournal.ts';
 import { useTheme } from '../ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Framing } from '../Framing.tsx';
 import { Preview, Cover } from '../Media.tsx';
 import { useState } from 'react';
-import { Alert, ScrollView, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import {
   DEFAULT_EDIT,
@@ -16,11 +26,12 @@ import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface PickedMedia {
   readonly uri: string;
+  readonly offsetMs?: number;
   readonly durationMs: number | null;
 }
 
 function showImportError(error: unknown) {
-  const message = error instanceof Error ? error.message : 'Impossible d’importer ce média.';
+  const message = friendlyError(error);
   console.warn('[DayRootMedia]', message);
   Alert.alert('Import impossible', message);
 }
@@ -47,6 +58,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
   const [startSec, setStartSec] = useState(0);
   const [edit, setEdit] = useState(DEFAULT_EDIT);
   const [isSaving, setIsSaving] = useState(false);
+  const offset = (source?.offsetMs ?? 0) / 1000;
   const maxStart = source?.durationMs ? Math.max(0, (source.durationMs - 1000) / 1000) : Infinity;
 
   const handlePick = async (nextType: SourceType, camera = false) => {
@@ -70,11 +82,15 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
     }
     setIsSaving(true);
     try {
+      // Laisser React démonter le lecteur et les vignettes avant de réserver un décodeur pour le montage.
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
       await props.onSubmitClip({
         dateIso: props.dateIso,
         sourceType,
         sourceUri: source.uri,
-        startSec,
+        startSec: startSec + offset,
         edit,
       });
     } catch (error) {
@@ -92,6 +108,13 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
       );
   };
   const seconds = (sec: number) => sec.toFixed(2).replace('.', ',');
+  if (isSaving)
+    return (
+      <View style={[s.empty, { flex: 1 }]}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={s.bold}>Enregistrement de la seconde…</Text>
+      </View>
+    );
   return (
     <ScrollView contentContainerStyle={s.container}>
       <View style={s.row}>
@@ -131,7 +154,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
           {sourceType === 'photo' ? (
             <Image resizeMode="cover" source={{ uri: source.uri }} style={{ flex: 1 }} />
           ) : (
-            <Preview uri={source.uri} start={startSec} muted={edit.muted} />
+            <Preview uri={source.uri} start={startSec + offset} muted={edit.muted} />
           )}
         </Framing>
       )}
@@ -252,7 +275,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
                   justifyContent: 'space-between',
                 }}
               >
-                {Array.from({ length: 8 }, (_, i) => (i * maxStart) / 7).map((time) => (
+                {Array.from({ length: 8 }, (_, i) => offset + (i * maxStart) / 7).map((time) => (
                   <View
                     key={time}
                     style={{
@@ -287,7 +310,7 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
               <Text style={s.bold}>− 0,1 s</Text>
             </Pressable>
             <Text style={s.bold}>
-              {seconds(startSec)} – {seconds(startSec + 1)} s
+              {seconds(offset + startSec)} – {seconds(offset + startSec + 1)} s
             </Text>
             <Pressable
               style={s.step}

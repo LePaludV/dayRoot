@@ -1,3 +1,4 @@
+import config from '../../../app.config.ts';
 import { useTheme } from '../ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -120,6 +121,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         </Pressable>
       ))}
       {props.children}
+      <Text style={[styles.sub, { textAlign: 'center' }]}>Day Root · v{config.version}</Text>
     </ScrollView>
   );
 }

@@ -43,6 +43,26 @@ class DayRootMediaModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("DayRootMedia")
+    // Certains MP4 démarrent sur du son seul. Repérer la première image décodable.
+    AsyncFunction("firstFrameMs") { uri: String ->
+      val extractor = android.media.MediaExtractor()
+      try {
+        extractor.setDataSource(requireNotNull(appContext.reactContext), Uri.parse(uri), null)
+        val video = (0 until extractor.trackCount).firstOrNull {
+          extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true
+        }
+        if (video == null) 0L else {
+          extractor.selectTrack(video)
+          val offset = extractor.sampleTime.coerceAtLeast(0L) / 1000L
+          Log.i("DayRootMedia", "Première image à ${offset}ms")
+          offset
+        }
+      } catch (_: Exception) {
+        0L
+      } finally {
+        extractor.release()
+      }
+    }
     // Ces fonctions restent accessibles pendant le runBlocking de Media3.
     Function("prepareFilm") { cancelRequested = false; progress = -1 }
     Function("filmProgress") { progress }

@@ -71,6 +71,16 @@ export class JournalController {
     this.idGenerator = deps.idGenerator;
   }
 
+  async filledDates() {
+    if (this.repo.filledDates) return this.repo.filledDates();
+    return [
+      ...new Set(
+        (await this.repo.listAllClips())
+          .filter((c) => c.isLocal || c.isRemote)
+          .map((c) => c.dateIso),
+      ),
+    ];
+  }
   async loadMonth(year: number, month: number, todayIso: DateIso): Promise<MonthCalendarViewModel> {
     const monthKey = `${year}-${String(month).padStart(2, '0')}`;
     const first = assertDateIso(`${monthKey}-01`);

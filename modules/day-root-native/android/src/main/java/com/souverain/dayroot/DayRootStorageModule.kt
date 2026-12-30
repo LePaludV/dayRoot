@@ -25,6 +25,9 @@ class DayRootStorageModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("DayRootStorage")
+    AsyncFunction("setReminder") { minute: Int, filled: List<String>, _: Boolean ->
+      DailyReminder.configure(requireNotNull(appContext.reactContext), minute, filled)
+    }
 
     OnActivityResult { _, payload ->
       if (payload.requestCode != requestCodePickTree) {

@@ -1,3 +1,5 @@
+import { MemoryPlayer } from '../MemoryPlayer.tsx';
+import { Modal } from 'react-native';
 import { DayRootLogo } from '../DayRootLogo.tsx';
 import { useTheme } from '../ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
@@ -13,6 +15,7 @@ import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface CalendarScreenProps {
   readonly model: MonthCalendarViewModel;
+  readonly stats: { total: number; current: number; best: number };
   readonly connected: boolean;
   readonly syncSummary: SyncStatusSummary;
   readonly todayIso: DateIso;
@@ -29,10 +32,16 @@ export interface CalendarScreenProps {
 export function CalendarScreen(props: CalendarScreenProps) {
   const { mode, colors } = useTheme();
   const s = sheets[mode];
+  const [watch, setWatch] = useState(false);
   const [jump, setJump] = useState(false);
   const { model, syncSummary } = props;
 
   const current = model.cells.filter((c) => c.isCurrentMonth);
+  const items = current.flatMap((cell) =>
+    cell.previewUri && !cell.needsSelection && !cell.hasMetaConflict
+      ? [{ date: cell.dateIso, uri: cell.previewUri }]
+      : [],
+  );
   const today = current.find((c) => c.isToday);
   const featured = today ?? current.filter((c) => c.clipCount).at(-1);
   const filled = model.stats.filledDays;
@@ -172,6 +181,34 @@ export function CalendarScreen(props: CalendarScreenProps) {
             <Text style={s.bold}>Revenir à aujourd’hui</Text>
           </Pressable>
         )}
+        {items.length > 0 && (
+          <Pressable
+            style={[s.pill, { marginTop: 15, alignSelf: 'center' }]}
+            onPress={() => setWatch(true)}
+          >
+            <Icon name="play-circle-outline" size={21} color={colors.accent} />
+            <Text style={s.bold}>Lire le mois · {items.length} s</Text>
+          </Pressable>
+        )}
+        {watch && (
+          <Modal visible onRequestClose={() => setWatch(false)}>
+            <MemoryPlayer items={items} close={() => setWatch(false)} />
+          </Modal>
+        )}
+        <View style={[s.row, { marginTop: 16 }]}>
+          {(
+            [
+              ['Jours filmés', props.stats.total],
+              ['Série actuelle', props.stats.current],
+              ['Record', props.stats.best],
+            ] as const
+          ).map(([label, n]) => (
+            <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={{ fontSize: 20, color: colors.accent, fontWeight: '700' }}>{n}</Text>
+              <Text style={s.sub}>{label}</Text>
+            </View>
+          ))}
+        </View>
         {featured && (
           <Pressable style={[s.row, { marginTop: 20 }]} onPress={() => open(featured)}>
             <View style={s.thumb}>

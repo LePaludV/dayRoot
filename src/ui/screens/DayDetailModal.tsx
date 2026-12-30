@@ -1,3 +1,4 @@
+import { MemoryPlayer } from '../MemoryPlayer.tsx';
 import { useTheme } from '../ThemeProvider.tsx';
 import { Preview, Cover } from '../Media.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +26,7 @@ export function DayDetailModal(props: DayDetailModalProps) {
   const { mode, badges } = useTheme();
   const styles = sheets[mode];
   const [pendingDelete, setPendingDelete] = useState<ClipVersionItemViewModel | null>(null);
+  const [watch, setWatch] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const { model } = props;
@@ -37,6 +39,15 @@ export function DayDetailModal(props: DayDetailModalProps) {
     model.versions.find((v) => v.id === previewId) ??
     model.versions.find((v) => v.isActive) ??
     model.versions.find((v) => v.previewUri);
+  if (watch && active?.previewUri)
+    return (
+      <Modal visible onRequestClose={() => setWatch(false)}>
+        <MemoryPlayer
+          items={[{ uri: active.previewUri, date: model.dateIso }]}
+          close={() => setWatch(false)}
+        />
+      </Modal>
+    );
   const tone = badges[model.badgeTone];
 
   return (
@@ -66,7 +77,14 @@ export function DayDetailModal(props: DayDetailModalProps) {
           <Text style={styles.message}>{model.headerMessage}</Text>
 
           <ScrollView style={styles.list}>
-            {active?.previewUri && <Preview key={active.id} uri={active.previewUri} />}
+            {active?.previewUri && (
+              <>
+                <Preview key={active.id} uri={active.previewUri} />
+                <Pressable style={styles.secondaryButton} onPress={() => setWatch(true)}>
+                  <Text style={styles.secondaryButtonText}>Lire en plein écran</Text>
+                </Pressable>
+              </>
+            )}
             <Text style={[styles.dateTitle, { marginVertical: 12 }]}>Versions</Text>
             {model.versions.map((version) => (
               <View

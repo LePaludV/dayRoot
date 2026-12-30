@@ -21,6 +21,7 @@ export function DateSelector({
 }) {
   const { mode, colors } = useTheme();
   const s = sheets[mode];
+  const [years, setYears] = useState(false);
   const [cursor, setCursor] = useState({
     year: Number(value.slice(0, 4)),
     month: Number(value.slice(5, 7)),
@@ -44,9 +45,13 @@ export function DateSelector({
             <View style={s.row}>
               {([-12, -1, 0, 1, 12] as const).map((n) =>
                 n === 0 ? (
-                  <Text key={n} style={s.bold}>
-                    {model.monthLabel}
-                  </Text>
+                  <Pressable
+                    key={n}
+                    accessibilityLabel="Choisir l’année"
+                    onPress={() => setYears(!years)}
+                  >
+                    <Text style={s.bold}>{model.monthLabel} ▾</Text>
+                  </Pressable>
                 ) : (
                   <Pressable
                     key={n}
@@ -79,7 +84,31 @@ export function DateSelector({
                 ),
               )}
             </View>
-            {monthOnly ? (
+            {years ? (
+              <View style={s.grid}>
+                {Array.from(
+                  { length: 12 },
+                  (_, i) => Math.max(1000, Math.min(9988, cursor.year - 9)) + i,
+                ).map((year) => (
+                  <Pressable
+                    key={year}
+                    style={[s.month, year === cursor.year && s.active]}
+                    onPress={() => {
+                      setCursor({ ...cursor, year });
+                      setYears(false);
+                    }}
+                  >
+                    <Text style={[s.bold, year === cursor.year && s.onAccent]}>{year}</Text>
+                  </Pressable>
+                ))}
+                <Pressable onPress={() => shift(-144)} style={[s.arrow, { width: '50%' }]}>
+                  <Text style={s.bold}>−12 ans</Text>
+                </Pressable>
+                <Pressable onPress={() => shift(144)} style={[s.arrow, { width: '50%' }]}>
+                  <Text style={s.bold}>+12 ans</Text>
+                </Pressable>
+              </View>
+            ) : monthOnly ? (
               <View style={s.grid}>
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
                   <Pressable

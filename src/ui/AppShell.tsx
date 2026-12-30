@@ -1,3 +1,5 @@
+import { dailyStats, friendlyError } from '../presentation/dailyJournal.ts';
+import { Reminders, useReminder } from './Reminders.tsx';
 import { useTheme } from './ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { JournalMaintenance, type MaintenanceProps } from './JournalMaintenance.tsx';
@@ -19,7 +21,7 @@ import { SettingsScreen } from './screens/SettingsScreen.tsx';
 import { themedStyles, SPACING } from './theme.ts';
 
 function report(error: unknown) {
-  Alert.alert('Day Root', error instanceof Error ? error.message : 'Opération impossible.');
+  Alert.alert('Day Root', friendlyError(error));
 }
 
 type ActiveTab = 'calendar' | 'compile' | 'settings';
@@ -33,6 +35,7 @@ export interface FilmControls {
 export interface AppShellProps {
   readonly filmControls: FilmControls;
   readonly maintenance: Omit<MaintenanceProps, 'summary'>;
+  readonly foreground: number;
   readonly revision: number;
   readonly onJobsQueued: () => void;
   readonly controller: JournalController;
@@ -85,15 +88,19 @@ export function AppShell(props: AppShellProps) {
   const [start, end] = customRange ?? [monthStart, monthEnd];
   const [film, setFilm] = useState<{ uri: string; filename: string } | null>(null);
   const [retry, setRetry] = useState(0);
+  const [dates, setDates] = useState<readonly DateIso[] | null>(null);
+  const reminder = useReminder(dates, props.todayIso, props.foreground);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
     const current = ++generation.current;
-    const [nextCalendar, nextSync, nextSettings] = await Promise.all([
+    const [nextCalendar, nextSync, nextSettings, filled] = await Promise.all([
       props.controller.loadMonth(yearMonth.year, yearMonth.month, props.todayIso),
       props.controller.getSyncStatusSummary(),
       props.controller.loadSettings(),
+      props.controller.filledDates(),
     ]);
     if (current !== generation.current) return;
+    setDates(filled);
     setCalendarModel(nextCalendar);
     setSyncSummary(nextSync);
     setSettingsModel(nextSettings);
@@ -154,6 +161,7 @@ export function AppShell(props: AppShellProps) {
       <View style={styles.body}>
         {tab === 'calendar' && calendarModel !== null ? (
           <CalendarScreen
+            stats={dailyStats(dates ?? [], props.todayIso)}
             model={calendarModel}
             connected={props.maintenance.connected}
             syncSummary={syncSummary}
@@ -257,6 +265,7 @@ export function AppShell(props: AppShellProps) {
             onSelectRootFolder={props.onSelectRootFolder}
             onConnectProvider={props.onConnectProvider}
           >
+            <Reminders {...reminder} />
             <JournalMaintenance {...props.maintenance} summary={syncSummary} />
           </SettingsScreen>
         ) : null}

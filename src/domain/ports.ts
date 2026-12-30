@@ -122,6 +122,7 @@ export interface LocalIndexRepo {
   upsertClip(clip: ClipRecord): Promise<void>;
   getClipById(id: string): Promise<ClipRecord | null>;
   getClipsByDate(dateIso: DateIso): Promise<readonly ClipRecord[]>;
+  filledDates?():Promise<readonly DateIso[]>;
   listAllClips(range?: readonly [DateIso, DateIso]): Promise<readonly ClipRecord[]>;
   deleteClipRecord(clipId: string, confirmation: DeleteConfirmation): Promise<void>;
 

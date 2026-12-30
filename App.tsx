@@ -1,5 +1,6 @@
 import { DayRootLogo } from './src/ui/DayRootLogo.tsx';
 import { ThemeProvider, useTheme } from './src/ui/ThemeProvider.tsx';
+import { friendlyError } from './src/presentation/dailyJournal.ts';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
@@ -68,10 +69,11 @@ const oauthConfigs = {
 };
 
 function showError(error: unknown) {
-  Alert.alert('Day Root', error instanceof Error ? error.message : String(error));
+  Alert.alert('Day Root', friendlyError(error));
 }
 
-type MediaModule = DayRootMediaNativeModule & import('./src/ui/AppShell.tsx').FilmControls;
+type MediaModule = { firstFrameMs?: (uri: string) => Promise<number> } & DayRootMediaNativeModule &
+  import('./src/ui/AppShell.tsx').FilmControls;
 type StorageModule = DayRootStorageNativeModule & RootFolderPickerNative;
 
 export default function App() {
@@ -119,6 +121,22 @@ function JournalApp({
   mediaModule: MediaModule;
 }) {
   const styles = sheets[useTheme().mode];
+  const [today, setToday] = useState(todayIsoLocal);
+  const [foreground, setForeground] = useState(0);
+  useEffect(() => {
+    const tick = () => setToday(todayIsoLocal());
+    const timer = setInterval(tick, 30000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        tick();
+        setForeground((n) => n + 1);
+      }
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []);
   const [runtime, setRuntime] = useState<BootstrappedApp | null>(null);
   const [rootRef, setRootRef] = useState<string | null>(null);
   const [rootLabel, setRootLabel] = useState<string | null>(null);
@@ -312,7 +330,16 @@ function JournalApp({
       return null;
     }
     const asset = result.assets[0];
-    return asset ? { uri: asset.uri, durationMs: asset.duration ?? null } : null;
+    if (!asset) return null;
+    const offsetMs =
+      sourceType === 'video' && Platform.OS === 'android'
+        ? ((await mediaModule.firstFrameMs?.(asset.uri)) ?? 0)
+        : 0;
+    return {
+      uri: asset.uri,
+      durationMs: asset.duration == null ? null : Math.max(0, asset.duration - offsetMs),
+      offsetMs,
+    };
   };
 
   const handleConnectProvider = async (provider: CloudProviderId) => {
@@ -412,7 +439,8 @@ function JournalApp({
         sync: (scan) => runSync(runtime, scan),
       }}
       controller={runtime.controller}
-      todayIso={todayIsoLocal()}
+      todayIso={today}
+      foreground={foreground}
       onPickMedia={handlePickMedia}
       onSelectRootFolder={() => void handlePickRootFolder().catch(showError)}
       onConnectProvider={(provider) => void handleConnectProvider(provider).catch(showError)}

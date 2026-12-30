@@ -34,7 +34,7 @@ const config: AppConfigManifest = {
   name: 'Day Root',
   slug: 'day-root',
   icon: './assets/brand/icon.png',
-  version: '0.3.0',
+  version: '0.4.0',
   scheme: 'dayroot',
   orientation: 'portrait',
   plugins: ['expo-dev-client', 'expo-sqlite', ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }]],
@@ -57,7 +57,7 @@ const config: AppConfigManifest = {
   },
   android: {
     package: 'com.souverain.dayroot',
-    versionCode: 3,
+    versionCode: 4,
     adaptiveIcon: {
       foregroundImage: './assets/brand/adaptive.png',
       backgroundColor: '#FBF0D2',

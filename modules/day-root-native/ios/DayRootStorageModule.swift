@@ -3,6 +3,7 @@ import CryptoKit
 import ExpoModulesCore
 import Foundation
 import UIKit
+import UserNotifications
 import UniformTypeIdentifiers
 
 /**
@@ -20,6 +21,47 @@ public final class DayRootStorageModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("DayRootStorage")
+    AsyncFunction("setReminder") { (minute: Int, filled: [String], request: Bool) async throws -> Bool in
+      let center = UNUserNotificationCenter.current()
+      let prefix = "dayroot.daily."
+      let pending = await center.pendingNotificationRequests()
+      let old = pending.map { $0.identifier }.filter { $0.hasPrefix(prefix) }
+      let delivered = await center.deliveredNotifications()
+      center.removeDeliveredNotifications(withIdentifiers: delivered.map { $0.request.identifier }.filter { $0.hasPrefix(prefix) })
+      if minute < 0 {
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        return true
+      }
+      if request {
+        _ = try await center.requestAuthorization(options: [.alert, .sound])
+      }
+      let settings = await center.notificationSettings()
+      guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else {
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        return false
+      }
+      let calendar = Calendar(identifier: .gregorian)
+      let now = Date()
+      let content = UNMutableNotificationContent()
+      content.title = "Day Root"
+      content.body = "Quelle seconde veux-tu garder aujourd’hui ?"
+      content.sound = .default
+      var planned = [UNNotificationRequest]()
+      for offset in 0..<60 {
+        guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
+        var parts = calendar.dateComponents([.year, .month, .day], from: day)
+        parts.hour = minute / 60
+        parts.minute = minute % 60
+        let iso = String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+        guard !filled.contains(iso), let date = calendar.date(from: parts), date > now else { continue }
+        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        planned.append(UNNotificationRequest(identifier: prefix + iso, content: content, trigger: trigger))
+      }
+      let ids = Set(planned.map { $0.identifier })
+      center.removePendingNotificationRequests(withIdentifiers: old.filter { !ids.contains($0) })
+      for item in planned { try await center.add(item) }
+      return true
+    }
 
     AsyncFunction("getStagingDir") { () throws -> String in
       let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

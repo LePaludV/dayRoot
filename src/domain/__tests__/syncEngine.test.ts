@@ -171,6 +171,7 @@ describe('SyncEngine (kDrive -> Google Drive fallback & SQLite queue)', () => {
       await repo.listAllClips(range),
     );
     expect(preflight.cloudOnlyDates).toHaveLength(366);
+    expect(await repo.filledDates()).toHaveLength(3653);
     expect(preflight.readyLocalClips).toHaveLength(0);
     expect((await w.planTransfers('DOWNLOAD')).clips).toHaveLength(3653);
     expect(await repo.countJobs()).toEqual({ done: 1 });

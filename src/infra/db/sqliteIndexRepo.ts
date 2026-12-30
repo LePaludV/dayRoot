@@ -408,6 +408,12 @@ export class SqliteIndexRepo implements LocalIndexRepo {
     return rows.map(mapClip);
   }
 
+  async filledDates() {
+    const rows = await this.driver.all<{ date_iso: DateIso }>(
+      'SELECT DISTINCT date_iso FROM clips WHERE is_local=1 OR is_remote=1 ORDER BY date_iso',
+    );
+    return rows.map((row) => row.date_iso);
+  }
   async listAllClips(range?: readonly [DateIso, DateIso]): Promise<readonly ClipRecord[]> {
     const rows = await this.driver.all<ClipRow>(
       `SELECT * FROM clips ${range ? 'WHERE date_iso BETWEEN ? AND ?' : ''} ORDER BY date_iso ASC, version_num ASC`,

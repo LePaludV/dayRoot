@@ -1,3 +1,4 @@
+import { kDriveBase } from '../auth/mobileDrive.ts';
 import { parseClipFilename } from '../../domain/filename.ts';
 import { CloudApiError, type RemoteClipFile } from '../../domain/models.ts';
 import type { CloudStorageAdapter } from '../../domain/ports.ts';
@@ -56,7 +57,10 @@ export class KDriveAdapter implements CloudStorageAdapter {
   readonly id = 'kdrive' as const;
   private readonly http: BearerAuthHttpClient;
   private readonly files: FileTransferPort;
-  private readonly apiPrefix: string;
+  private apiPrefix: string;
+  setPersonalDrive(id: string) {
+    this.apiPrefix = `${kDriveBase}/drive/${encodeURIComponent(id)}`;
+  }
   private readonly rootParentId: string;
 
   constructor(http: BearerAuthHttpClient, files: FileTransferPort, config: KDriveApiConfig) {
@@ -72,7 +76,7 @@ export class KDriveAdapter implements CloudStorageAdapter {
     const entries: KDriveFileDto[] = [];
     const seen = new Set<string>();
     for (let page = 1; ; page++) {
-      if (page > 1) url.searchParams.set('page', String(page));
+      if (page > 1 && !url.searchParams.has('cursor')) url.searchParams.set('page', String(page));
       const resp = await this.http.request(url.toString(), { method: 'GET' });
       const payload = (await resp.json()) as {
         page?: number;
@@ -81,6 +85,7 @@ export class KDriveAdapter implements CloudStorageAdapter {
         current_page?: number;
         last_page?: number;
         has_more?: boolean;
+        cursor?: string;
       };
       const batch = extractDataList(payload);
       for (const entry of batch) {
@@ -97,6 +102,12 @@ export class KDriveAdapter implements CloudStorageAdapter {
         (last !== undefined && page < last) ||
         (payload.total !== undefined && entries.length < payload.total);
       if (!more) return entries;
+      if (payload.cursor) {
+        if (url.searchParams.get('cursor') === payload.cursor)
+          throw Error('Curseur kDrive répété.');
+        url.searchParams.delete('page');
+        url.searchParams.set('cursor', payload.cursor);
+      }
       if (!batch.length) throw new Error('Liste kDrive tronquée.');
     }
   }

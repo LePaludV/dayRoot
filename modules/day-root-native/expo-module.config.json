@@ -6,6 +6,7 @@
   "android": {
     "modules": [
       "com.souverain.dayroot.DayRootStorageModule",
+      "com.souverain.dayroot.DayRootGoogleModule",
       "com.souverain.dayroot.DayRootMediaModule"
     ]
   }

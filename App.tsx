@@ -1,3 +1,7 @@
+import { KDriveLogin } from './src/ui/KDriveLogin.tsx';
+import { validateKDrive, googleToken } from './src/infra/auth/mobileDrive.ts';
+import * as Library from 'expo-media-library/legacy';
+import type { MediaChoice } from './src/ui/DayMedia.tsx';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { syncTask, setBackground } from './src/app/background.ts';
@@ -72,6 +76,14 @@ const oauthConfigs = {
   gdrive: createGoogleDriveOAuthConfig(process.env.EXPO_PUBLIC_GDRIVE_CLIENT_ID ?? ''),
 };
 
+function androidGoogle(expired: string | null) {
+  const google = requireOptionalNativeModule<{
+    authorize: (expired: string | null) => Promise<string | null>;
+  }>('DayRootGoogle');
+  if (!google) throw Error('Mets à jour le client Android pour connecter Google Drive.');
+  return googleToken((token) => google.authorize(token), expired);
+}
+
 function showError(error: unknown) {
   Alert.alert('Day Root', friendlyError(error));
 }
@@ -134,6 +146,9 @@ async function buildJournal(
       mediaModule,
       fileTransfer,
       fetchImpl: platformFetch,
+      ...(Platform.OS === 'android'
+        ? { refreshGoogle: (_, tokens) => androidGoogle(tokens.accessToken) }
+        : {}),
     },
   );
 }
@@ -239,6 +254,7 @@ function JournalApp({
   const [rootLabel, setRootLabel] = useState<string | null>(null);
   const [orientation, setOrientation] = useState<OrientationMode>('portrait');
   const [connectedProviders, setConnectedProviders] = useState<readonly CloudProviderId[]>([]);
+  const [personalLogin, setPersonalLogin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [database] = useState(() => SQLite.openDatabaseAsync('dayroot.db'));
@@ -379,29 +395,41 @@ function JournalApp({
     await SecureStore.setItemAsync(ROOT_REF_STORAGE_KEY, ref);
   };
 
-  const handlePickMedia = async (sourceType: SourceType, camera = false) => {
-    if (camera) {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted)
+  const handlePickMedia = async (choice: MediaChoice) => {
+    let sourceType: SourceType;
+    let uri: string;
+    let duration: number | null;
+    if (typeof choice === 'string') {
+      const camera = choice === 'camera';
+      if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
         throw new Error('Autorise la caméra dans les réglages du téléphone.');
+      const launch = camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+      const result = await launch({
+        mediaTypes: camera ? 'videos' : ['images', 'videos'],
+        quality: 1,
+      });
+      if (result.canceled || !result.assets[0]) return null;
+      const asset = result.assets[0];
+      sourceType = camera || asset.type === 'video' ? 'video' : 'photo';
+      uri = asset.uri;
+      duration = asset.duration ?? null;
+    } else {
+      sourceType = choice.mediaType === 'video' ? 'video' : 'photo';
+      uri =
+        Platform.OS === 'ios'
+          ? ((await Library.getAssetInfoAsync(choice)).localUri ?? '')
+          : choice.uri;
+      if (!uri) throw Error('Média inaccessible. Télécharge-le sur le téléphone puis réessaie.');
+      duration = choice.duration > 0 ? choice.duration * 1000 : null;
     }
-    const launch = camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-    const result = await launch({
-      mediaTypes: sourceType === 'photo' ? 'images' : 'videos',
-      quality: 1,
-    });
-    if (result.canceled || result.assets === null || result.assets.length === 0) {
-      return null;
-    }
-    const asset = result.assets[0];
-    if (!asset) return null;
     const offsetMs =
       sourceType === 'video' && Platform.OS === 'android'
-        ? ((await mediaModule.firstFrameMs?.(asset.uri)) ?? 0)
+        ? ((await mediaModule.firstFrameMs?.(uri)) ?? 0)
         : 0;
     return {
-      uri: asset.uri,
-      durationMs: asset.duration == null ? null : Math.max(0, asset.duration - offsetMs),
+      uri,
+      sourceType,
+      durationMs: duration == null ? null : Math.max(0, duration - offsetMs),
       offsetMs,
     };
   };
@@ -429,10 +457,22 @@ function JournalApp({
       }
       return;
     }
-    if (provider === 'kdrive' && !process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID?.trim()) {
-      throw new Error(
-        'kDrive n’est pas configuré dans cette version. Le journal local reste disponible.',
+    if (
+      provider === 'kdrive' &&
+      (!process.env.EXPO_PUBLIC_KDRIVE_DRIVE_ID?.trim() || !oauthConfigs.kdrive.clientId.trim())
+    ) {
+      setPersonalLogin(true);
+      return;
+    }
+    if (provider === 'gdrive' && Platform.OS === 'android') {
+      const token = await androidGoogle(null);
+      if (!token) return;
+      await (runtime?.tokenStore ?? new KeychainTokenStore(SecureStore)).saveTokens(
+        provider,
+        token,
       );
+      await finishConnection(provider);
+      return;
     }
     const config = oauthConfigs[provider];
     if (!config.clientId.trim())
@@ -453,8 +493,32 @@ function JournalApp({
       },
     });
     if (!connected) return;
+    await finishConnection(provider);
+  };
+
+  const login = personalLogin && (
+    <KDriveLogin
+      cancel={() => setPersonalLogin(false)}
+      connect={async (id, token) => {
+        await validateKDrive(id, token, platformFetch);
+        await (runtime?.tokenStore ?? new KeychainTokenStore(SecureStore)).saveTokens('kdrive', {
+          driveId: id,
+          accessToken: token,
+          refreshToken: null,
+          expiresAt: null,
+          scope: 'drive',
+        });
+        runtime?.providers.kdrive.setPersonalDrive(id);
+        await finishConnection('kdrive');
+      }}
+    />
+  );
+
+  async function finishConnection(provider: CloudProviderId) {
     setConnectedProviders((current) => [...new Set([...current, provider])]);
     if (runtime) {
+      if ((await runtime.repo.getProvider(provider))?.status === 'auth_required')
+        await runtime.repo.disconnect(provider);
       const record = await runtime.repo.getProvider(provider);
       if (!record) throw new Error('Fournisseur introuvable.');
       await runtime.repo.upsertProvider({
@@ -468,7 +532,7 @@ function JournalApp({
       await runtime.syncWorker.enqueueRemoteScan(provider, String(Date.now()));
       await runSync(runtime);
     }
-  };
+  }
 
   const handleShareCompilation = (stagingUri: string, filename: string) => {
     void (async () => {
@@ -492,48 +556,54 @@ function JournalApp({
 
   if (runtime === null || rootRef === null) {
     return (
-      <OnboardingScreen
-        orientationMode={orientation}
-        rootFolderLabel={rootLabel}
-        connectedProviders={connectedProviders}
-        onPickRootFolder={() => void handlePickRootFolder().catch(showError)}
-        onChangeOrientation={(mode) => setOrientation(mode)}
-        onConnectProvider={(provider) => void handleConnectProvider(provider).catch(showError)}
-        onComplete={() => {
-          if (rootRef !== null) {
-            void initRuntime(rootRef, orientation)
-              .then(() => saveRoot(rootRef, rootLabel ?? DEFAULT_ROOT_FOLDER_NAME))
-              .catch(showError)
-              .finally(() => setLoading(false));
-          }
-        }}
-      />
+      <>
+        {login}
+        <OnboardingScreen
+          orientationMode={orientation}
+          rootFolderLabel={rootLabel}
+          connectedProviders={connectedProviders}
+          onPickRootFolder={() => void handlePickRootFolder().catch(showError)}
+          onChangeOrientation={(mode) => setOrientation(mode)}
+          onConnectProvider={(provider) => void handleConnectProvider(provider).catch(showError)}
+          onComplete={() => {
+            if (rootRef !== null) {
+              void initRuntime(rootRef, orientation)
+                .then(() => saveRoot(rootRef, rootLabel ?? DEFAULT_ROOT_FOLDER_NAME))
+                .catch(showError)
+                .finally(() => setLoading(false));
+            }
+          }}
+        />
+      </>
     );
   }
 
   return (
-    <AppShell
-      app={runtime}
-      root={rootRef}
-      revision={revision}
-      onJobsQueued={() => {
-        if (connectedProviders.length > 0) void runSync(runtime).catch(showError);
-      }}
-      filmControls={mediaModule}
-      maintenance={{
-        worker: runtime.syncWorker,
-        connected: connectedProviders.length > 0,
-        busy: syncing > 0,
-        sync: (scan) => runSync(runtime, scan),
-      }}
-      controller={runtime.controller}
-      todayIso={today}
-      foreground={foreground}
-      onPickMedia={handlePickMedia}
-      onSelectRootFolder={() => void handlePickRootFolder().catch(showError)}
-      onConnectProvider={(provider) => void handleConnectProvider(provider).catch(showError)}
-      onShareCompilation={handleShareCompilation}
-    />
+    <>
+      {login}
+      <AppShell
+        app={runtime}
+        root={rootRef}
+        revision={revision}
+        onJobsQueued={() => {
+          if (connectedProviders.length > 0) void runSync(runtime).catch(showError);
+        }}
+        filmControls={mediaModule}
+        maintenance={{
+          worker: runtime.syncWorker,
+          connected: connectedProviders.length > 0,
+          busy: syncing > 0,
+          sync: (scan) => runSync(runtime, scan),
+        }}
+        controller={runtime.controller}
+        todayIso={today}
+        foreground={foreground}
+        onPickMedia={handlePickMedia}
+        onSelectRootFolder={() => void handlePickRootFolder().catch(showError)}
+        onConnectProvider={(provider) => void handleConnectProvider(provider).catch(showError)}
+        onShareCompilation={handleShareCompilation}
+      />
+    </>
   );
 }
 

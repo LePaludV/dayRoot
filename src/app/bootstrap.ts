@@ -52,6 +52,7 @@ export interface AppRuntimeConfig {
 }
 
 export interface AppPlatformAdapters {
+  readonly refreshGoogle?: import('../infra/cloud/httpClient.ts').RefreshTokenFn;
   readonly database: ExpoSqliteLikeDatabase;
   readonly secureStore: SecureKeyValueStoreLike;
   readonly storageModule: DayRootStorageNativeModule;
@@ -68,7 +69,7 @@ export interface BootstrappedApp {
   readonly tokenStore: TokenStore;
   readonly storage: StorageAdapter;
   readonly media: MediaPipeline;
-  readonly providers: Record<CloudProviderId, CloudStorageAdapter>;
+  readonly providers: Record<CloudProviderId, CloudStorageAdapter> & { kdrive: KDriveAdapter };
   readonly syncEngine: SyncEngine;
   readonly syncWorker: SyncWorker;
   readonly controller: JournalController;
@@ -186,14 +187,17 @@ export async function bootstrapApp(
     providerId: 'gdrive',
     tokenStore,
     fetchImpl: adapters.fetchImpl,
-    refreshTokens: (_providerId, tokens) => gdriveOAuth.refreshTokens(tokens),
+    refreshTokens:
+      adapters.refreshGoogle ?? ((_providerId, tokens) => gdriveOAuth.refreshTokens(tokens)),
   });
 
-  const providers: Record<CloudProviderId, CloudStorageAdapter> = {
+  const providers = {
     kdrive: new KDriveAdapter(kdriveHttp, adapters.fileTransfer, config.kdriveApi),
     gdrive: new GoogleDriveAdapter(gdriveHttp, adapters.fileTransfer),
   };
 
+  const personalDrive = (await tokenStore.getTokens('kdrive'))?.driveId;
+  if (personalDrive) providers.kdrive.setPersonalDrive(personalDrive);
   const syncEngine = new SyncEngine({
     repo,
     storage,

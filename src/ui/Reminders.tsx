@@ -1,3 +1,4 @@
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { requireNativeModule } from 'expo';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
@@ -10,7 +11,6 @@ import {
   Pressable,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { friendlyError, reminderMinute } from '../presentation/dailyJournal.ts';
@@ -84,8 +84,14 @@ export function useReminder(dates: readonly string[] | null, today: string, fore
 }
 export function Reminders({ saved, busy, blocked, change }: ReturnType<typeof useReminder>) {
   const { colors } = useTheme();
-  const [time, setTime] = useState(saved ?? '20:00');
-  const valid = reminderMinute(time) >= 0;
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(new Date());
+  function save(date: Date) {
+    setOpen(false);
+    void change(
+      [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':'),
+    );
+  }
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: 16, padding: 16, gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -96,37 +102,39 @@ export function Reminders({ saved, busy, blocked, change }: ReturnType<typeof us
           accessibilityLabel="Rappel quotidien"
           disabled={busy}
           value={!!saved}
-          onValueChange={(on) => void change(on ? (valid ? time : '20:00') : null)}
+          onValueChange={(on) => void change(on ? '20:00' : null)}
         />
       </View>
       <Text style={{ color: colors.textSecondary }}>
         Uniquement les jours où tu n’as encore rien ajouté.
       </Text>
       {saved && (
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-          <TextInput
-            accessibilityLabel="Heure du rappel"
-            value={time}
-            editable={!busy}
-            selectTextOnFocus
-            keyboardType="numbers-and-punctuation"
-            onChangeText={(t) => {
-              const digits = t.replace(/\D/g, '').slice(0, 4);
-              setTime(digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits);
+        <View style={{ alignItems: 'center', gap: 8 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Heure du rappel, ${saved}`}
+            disabled={busy}
+            onPress={() => {
+              setDraft(new Date(`2000-01-01T${saved}:00`));
+              setOpen(true);
             }}
-            style={{
-              backgroundColor: colors.surfaceElevated,
-              color: colors.textPrimary,
-              fontSize: 19,
-              padding: 10,
-              borderRadius: 10,
-            }}
-          />
-          {time !== saved && (
-            <Pressable disabled={busy || !valid} onPress={() => void change(time)}>
-              <Text style={{ color: valid ? colors.accent : colors.danger }}>
-                {valid ? 'Enregistrer' : 'Format 00:00 à 23:59'}
-              </Text>
+            style={{ backgroundColor: colors.surfaceElevated, padding: 12, borderRadius: 10 }}
+          >
+            <Text style={{ fontSize: 19, color: colors.accent }}>{saved}</Text>
+          </Pressable>
+          {open && (
+            <DateTimePicker
+              mode="time"
+              is24Hour
+              display={Platform.OS === 'ios' ? 'spinner' : 'clock'}
+              value={draft}
+              onDismiss={() => setOpen(false)}
+              onValueChange={(_, date) => (Platform.OS === 'ios' ? setDraft(date) : save(date))}
+            />
+          )}
+          {open && Platform.OS === 'ios' && (
+            <Pressable onPress={() => save(draft)}>
+              <Text style={{ color: colors.accent }}>Valider</Text>
             </Pressable>
           )}
         </View>

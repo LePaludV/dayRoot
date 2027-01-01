@@ -20,11 +20,16 @@ Dans **Réglages → Sauvegardes**, choisir **Créer une archive ZIP**. Android 
 - Pour changer de compte, déconnecter le fournisseur puis le reconnecter. La déconnexion retire les liens distants du journal et les jetons locaux sans supprimer les vidéos.
 - Après connexion, la synchronisation en arrière-plan est facultative. L’intervalle demandé est de 60 minutes au minimum. Le système décide du déclenchement. Reconstruire le client natif pour cette version.
 
-Pour configurer l’APK de test GitHub Actions, définir les variables de dépôt publiques `EXPO_PUBLIC_GDRIVE_CLIENT_ID`, `EXPO_PUBLIC_KDRIVE_CLIENT_ID` et `EXPO_PUBLIC_KDRIVE_DRIVE_ID` selon les fournisseurs utilisés. L’APK fonctionne localement si elles sont absentes.
+## Connexion des comptes
+
+- **Google Drive sur Android** utilise le [sélecteur de compte Google Play](https://developers.google.com/android/reference/com/google/android/gms/auth/api/identity/AuthorizationClient). Activer Google Drive API dans le projet Google Cloud, configurer l’écran de consentement et créer un client OAuth Android pour `com.souverain.dayroot` avec le SHA-1 du certificat de l’APK. Vérifier chaque signature avec `apksigner verify --print-certs chemin.apk`. Si le projet est en test, ajouter le compte aux testeurs. L’émulateur doit inclure Google Play.
+- **kDrive** propose le numéro du disque et un [jeton personnel Infomaniak](https://faq.infomaniak.com/2581) lorsque les deux paramètres OAuth ne sont pas renseignés ensemble. Limiter le jeton à kDrive, autoriser la lecture et l’écriture. Le téléphone vérifie la lecture de la racine puis conserve le jeton dans son stockage sécurisé. Pour le révoquer, utiliser le Manager Infomaniak.
+- Pour les versions configurées avec OAuth, voir [.env.example](.env.example). Les variables publiques de dépôt GitHub Actions sont `EXPO_PUBLIC_KDRIVE_CLIENT_ID`, `EXPO_PUBLIC_KDRIVE_DRIVE_ID` et `EXPO_PUBLIC_GDRIVE_CLIENT_ID` (client navigateur hors Android). Ne jamais y placer de jeton ni de secret.
 
 ## Utilisation quotidienne
 
-- **Réglages → Rappel quotidien** active une notification locale, initialement désactivée. L’heure proposée est 20 h. Saisir quatre chiffres puis enregistrer pour choisir une autre heure. L’heure réelle dépend des restrictions de batterie du téléphone.
+- **Ajouter une seconde** affiche ensemble les photos et vidéos de la journée du journal, selon l’heure locale de prise de vue. **Filmer** ouvre la caméra en mode vidéo. Si le média est absent, utiliser **Parcourir toute la galerie**, notamment si la date manque ou si l’accès est limité.
+- **Réglages → Rappel quotidien** active une notification locale, initialement désactivée. L’heure proposée est 20 h. Toucher l’heure pour ouvrir le sélecteur du téléphone et valider le nouvel horaire. L’heure réelle dépend des restrictions de batterie du téléphone.
 - Les rappels ignorent les dates pour lesquelles le journal connaît au moins un clip local ou distant. Les modifications externes ne sont prises en compte qu’après réindexation. Android reprogramme le rappel au redémarrage et lors des changements de fuseau. Sur iOS, ouvrir le journal au moins tous les 60 jours pour renouveler les rappels.
 - Le calendrier indique le nombre de jours filmés depuis le début du journal, la série en cours et la plus longue série. Chaque jour compte une seule fois. Les dates futures sont exclues. Si aujourd’hui est vide, la série reste active jusqu’à minuit.
 - **Lire le mois** enchaîne les versions actives disponibles localement sans générer de film. Les conflits et les versions en attente de sélection sont ignorés. Pour revoir une seule seconde en boucle, ouvrir sa journée puis choisir **Lire en plein écran**.
@@ -150,7 +155,7 @@ bun run ios
 1. Ouvrir un dossier de test contenant `2026-12-21.mp4` et `2026-12-21_v2.mp4`. Vérifier les deux versions, sélectionner la seconde puis relancer sans réseau.
 2. Ajouter un clip, relancer et vérifier le fichier, le calendrier et la sélection conservée. Sur Android, choisir un fournisseur SAF qui autorise la relecture et le renommage.
 3. Changer de dossier dans les réglages. Vérifier que les nouvelles écritures vont dans le dossier sélectionné.
-4. Pour tester le cloud, copier [.env.example](.env.example) dans `.env.local`, renseigner les identifiants publics et enregistrer le retour `dayroot://oauth` si le fournisseur et le type de client le permettent. Ne jamais placer de secret dans `EXPO_PUBLIC_*`. Relancer Metro.
+4. Pour tester le cloud, copier [.env.example](.env.example) dans `.env.local`, renseigner les identifiants publics et enregistrer le retour `dayroot://oauth` uniquement pour les clients navigateur compatibles. Sur Android, suivre les indications Google Play ci-dessus. Ne jamais placer de secret dans `EXPO_PUBLIC_*`. Relancer Metro.
 5. Vérifier l’annulation, la connexion, le scan distant, un transfert et le renouvellement par fournisseur avec des comptes de test. Les autorisations et URI acceptées par chaque fournisseur restent à confirmer sur appareil.
 
 Le démarrage relit les clips locaux et vérifie leurs empreintes. Le coût de cette opération reste à mesurer sur un long historique. Le scan local conserve les états distants hors ligne. Un scan distant est planifié à la connexion et au démarrage pour les comptes connectés, avec dédoublonnage par heure au démarrage.

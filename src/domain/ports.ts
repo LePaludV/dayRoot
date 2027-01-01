@@ -34,6 +34,7 @@ export interface RandomSource {
  * Ne jamais stocker ni journaliser ces tokens dans SQLite.
  */
 export interface TokenBundle {
+  readonly driveId?: string;
   readonly accessToken: string;
   readonly refreshToken: string | null;
   readonly expiresAt: number | null;

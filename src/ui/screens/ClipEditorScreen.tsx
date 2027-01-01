@@ -1,3 +1,4 @@
+import { DayMedia, type MediaChoice } from '../DayMedia.tsx';
 import { friendlyError } from '../../presentation/dailyJournal.ts';
 import { useTheme } from '../ThemeProvider.tsx';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
@@ -25,6 +26,7 @@ import type { DateIso, SourceType } from '../../domain/models.ts';
 import { themedStyles, RADII, SPACING } from '../theme.ts';
 
 export interface PickedMedia {
+  readonly sourceType: SourceType;
   readonly uri: string;
   readonly offsetMs?: number;
   readonly durationMs: number | null;
@@ -40,7 +42,7 @@ export interface ClipEditorScreenProps {
   readonly dateIso: DateIso;
   readonly orientationMode: OrientationMode;
   readonly onCancel: () => void;
-  readonly onPickMedia: (sourceType: SourceType, camera?: boolean) => Promise<PickedMedia | null>;
+  readonly onPickMedia: (choice: MediaChoice) => Promise<PickedMedia | null>;
   readonly onSubmitClip: (params: {
     readonly dateIso: DateIso;
     readonly sourceType: SourceType;
@@ -61,10 +63,14 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
   const offset = (source?.offsetMs ?? 0) / 1000;
   const maxStart = source?.durationMs ? Math.max(0, (source.durationMs - 1000) / 1000) : Infinity;
 
-  const handlePick = async (nextType: SourceType, camera = false) => {
+  const [picking, setPicking] = useState(false);
+  const handlePick = async (choice: MediaChoice) => {
+    if (picking) return;
+    setPicking(true);
     try {
-      const picked = await props.onPickMedia(nextType, camera);
+      const picked = await props.onPickMedia(choice);
       if (!picked) return;
+      const nextType = picked.sourceType;
       if (nextType === 'video' && picked.durationMs != null && picked.durationMs < 980)
         throw new Error('Choisis une vidéo d’au moins une seconde.');
       setEdit(DEFAULT_EDIT);
@@ -73,6 +79,8 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
       setStartSec(0);
     } catch (error) {
       showImportError(error);
+    } finally {
+      setPicking(false);
     }
   };
 
@@ -137,12 +145,14 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
         })}{' '}
         · {props.orientationMode === 'portrait' ? 'Portrait' : 'Paysage'}
       </Text>
-      {!source ? (
-        <Pressable disabled={isSaving} style={s.empty} onPress={() => void handlePick('video')}>
-          <Icon name="movie-open-plus-outline" color={colors.accent} size={44} />
-          <Text style={s.bold}>Choisir une vidéo</Text>
-          <Text style={s.sub}>ou ajoute une photo ci-dessous</Text>
-        </Pressable>
+      {picking ? (
+        <ActivityIndicator color={colors.accent} />
+      ) : !source ? (
+        <DayMedia
+          key={props.dateIso}
+          dateIso={props.dateIso}
+          pick={(choice) => void handlePick(choice)}
+        />
       ) : (
         <Framing
           key={source.uri}
@@ -158,57 +168,12 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
           )}
         </Framing>
       )}
-      {!source && <Text style={s.bold}>Galerie</Text>}
-      <View style={s.row}>
-        {(['video', 'photo'] as const).map((type) => (
-          <Pressable
-            key={type}
-            disabled={isSaving}
-            style={s.source}
-            onPress={() => void handlePick(type)}
-          >
-            <Icon
-              name={type === 'video' ? 'video-outline' : 'image-outline'}
-              color={colors.accent}
-              size={22}
-            />
-            <Text style={s.bold}>{type === 'video' ? 'Vidéo' : 'Photo'}</Text>
-          </Pressable>
-        ))}
-        {source && (
-          <Pressable
-            accessibilityLabel="Caméra"
-            style={s.step}
-            disabled={isSaving}
-            onPress={() => void handlePick(sourceType, true)}
-          >
-            <Icon name="camera-outline" size={22} color={colors.accent} />
-          </Pressable>
-        )}
-      </View>
-      {!source ? (
+      {source && (
         <>
-          <Text style={s.bold}>Caméra</Text>
-          <View style={s.row}>
-            {(['video', 'photo'] as const).map((type) => (
-              <Pressable
-                key={type}
-                disabled={isSaving}
-                style={s.source}
-                onPress={() => void handlePick(type, true)}
-              >
-                <Icon
-                  name={type === 'video' ? 'video-plus-outline' : 'camera-outline'}
-                  color={colors.accent}
-                  size={22}
-                />
-                <Text style={s.bold}>{type === 'video' ? 'Filmer' : 'Prendre une photo'}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </>
-      ) : (
-        <>
+          <Pressable style={[s.source, { flex: 0 }]} onPress={() => setSource(null)}>
+            <Icon name="image-multiple-outline" color={colors.accent} size={22} />
+            <Text style={s.bold}>Changer de média</Text>
+          </Pressable>
           <View style={s.row}>
             <Pressable
               style={s.step}
@@ -336,15 +301,17 @@ export function ClipEditorScreen(props: ClipEditorScreenProps) {
       )}
       {source && sourceType === 'photo' && <Text style={s.sub}>1 seconde sans son</Text>}
       <View style={{ flex: 1 }} />
-      <Pressable
-        disabled={!source || isSaving}
-        style={[s.save, (!source || isSaving) && { opacity: 0.5 }]}
-        onPress={() => void handleSave()}
-      >
-        <Text style={[s.bold, { color: colors.accentText }]}>
-          {isSaving ? 'Enregistrement…' : 'Garder cette seconde'}
-        </Text>
-      </Pressable>
+      {source && (
+        <Pressable
+          disabled={!source || isSaving}
+          style={[s.save, (!source || isSaving) && { opacity: 0.5 }]}
+          onPress={() => void handleSave()}
+        >
+          <Text style={[s.bold, { color: colors.accentText }]}>
+            {isSaving ? 'Enregistrement…' : 'Garder cette seconde'}
+          </Text>
+        </Pressable>
+      )}
     </ScrollView>
   );
 }

@@ -125,6 +125,14 @@ describe('BearerAuthHttpClient, KDriveAdapter & GoogleDriveAdapter', () => {
       tokenStore,
       fetchImpl: async (url, init?: HttpRequestInit) => {
         seenUrls.push(`${init?.method ?? 'GET'} ${url}`);
+        if (url.endsWith('/files/77/files'))
+          return jsonResponse(200, {
+            data: [{ id: 14, name: '2026-12-20.mp4' }],
+            has_more: true,
+            cursor: 'next',
+          });
+        if (url.endsWith('/files/77/files?cursor=next'))
+          return jsonResponse(200, { data: [{ id: 15, name: '2026-12-21.mp4' }], has_more: false });
         if (url.endsWith('/files/1/files')) {
           return jsonResponse(200, { data: [] });
         }
@@ -179,6 +187,11 @@ describe('BearerAuthHttpClient, KDriveAdapter & GoogleDriveAdapter', () => {
     await adapter.downloadClip('10', 'file:///staging/dl.mp4');
     expect([...(store.get('file:///staging/dl.mp4') ?? [])]).toEqual([9, 8, 7]);
     expect(seenUrls.length).toBe(6);
+    adapter.setPersonalDrive('101');
+    expect(await adapter.listClips('77')).toHaveLength(2);
+    expect(seenUrls.at(-1)).toBe(
+      'GET https://api.infomaniak.com/3/drive/101/files/77/files?cursor=next',
+    );
   });
 
   it('GoogleDriveAdapter utilise le scope drive.file, liste en filtrant et uploade en multipart', async () => {

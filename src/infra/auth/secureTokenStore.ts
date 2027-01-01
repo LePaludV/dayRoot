@@ -54,6 +54,7 @@ export class KeychainTokenStore implements TokenStore {
     }
 
     return {
+      ...(typeof record.driveId==='string'?{driveId:record.driveId}:{}),
       accessToken: record.accessToken,
       refreshToken: typeof record.refreshToken === 'string' ? record.refreshToken : null,
       expiresAt: typeof record.expiresAt === 'number' ? record.expiresAt : null,

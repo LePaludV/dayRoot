@@ -37,7 +37,19 @@ const config: AppConfigManifest = {
   version: '0.5.0',
   scheme: 'dayroot',
   orientation: 'portrait',
-  plugins: ['expo-background-task', 'expo-dev-client', 'expo-sqlite', ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }]],
+  plugins: [
+    [
+      'expo-media-library',
+      {
+        granularPermissions: ['photo', 'video'],
+        photosPermission: 'Affiche les photos et vidéos de la journée choisie.',
+      },
+    ],
+    'expo-background-task',
+    'expo-dev-client',
+    'expo-sqlite',
+    ['expo-build-properties', { ios: { deploymentTarget: '16.4' } }],
+  ],
   ios: {
     userInterfaceStyle: 'automatic',
     bundleIdentifier: 'com.souverain.dayroot',

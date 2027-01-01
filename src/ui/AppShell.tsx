@@ -1,3 +1,4 @@
+import type { MediaChoice } from './DayMedia.tsx';
 import { dailyStats, friendlyError } from '../presentation/dailyJournal.ts';
 import { Reminders, useReminder } from './Reminders.tsx';
 import { Backups } from './Backups.tsx';
@@ -8,7 +9,7 @@ import { useRef, useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { assertDateIso } from '../domain/filename.ts';
-import type { CloudProviderId, DateIso, SourceType } from '../domain/models.ts';
+import type { CloudProviderId, DateIso } from '../domain/models.ts';
 import { shiftYearMonth, type MonthCalendarViewModel } from '../presentation/calendarViewModel.ts';
 import type { CompilationPreflightViewModel } from '../presentation/compilationViewModel.ts';
 import type { DayDetailViewModel } from '../presentation/dayDetailViewModel.ts';
@@ -43,7 +44,7 @@ export interface AppShellProps {
   readonly onJobsQueued: () => void;
   readonly controller: JournalController;
   readonly todayIso: DateIso;
-  readonly onPickMedia: (sourceType: SourceType, camera?: boolean) => Promise<PickedMedia | null>;
+  readonly onPickMedia: (choice: MediaChoice) => Promise<PickedMedia | null>;
   readonly onSelectRootFolder: () => void;
   readonly onConnectProvider: (provider: CloudProviderId) => void;
   readonly onShareCompilation: (stagingUri: string, filename: string) => void;

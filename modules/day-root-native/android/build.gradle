@@ -11,6 +11,7 @@ android {
 }
 
 dependencies {
+  implementation "com.google.android.gms:play-services-auth:21.4.0"
   // Keep in sync with expo-video to avoid runtime linkage errors.
   def media3Version = "1.9.1"
   implementation "androidx.media3:media3-transformer:${media3Version}"
